@@ -2,7 +2,7 @@
 
 Build a Windows 11 installer with your apps, desktop and setup preferences already chosen.
 
-<video controls src="https://raw.githubusercontent.com/RaheemC4/TechLoungeOS-Builder/main/docs/preview.mp4"></video>
+[**▶ Watch the 93-second 4K showcase**](https://raw.githubusercontent.com/RaheemC4/TechLoungeOS-Builder/main/docs/preview.mp4)
 
 - Download Windows 11 from Microsoft or import an ISO, then choose an edition and components.
 - Search for apps or select the recommended set, including Discord, Stremio, Proton VPN and HWiNFO64.
