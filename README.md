@@ -2,6 +2,8 @@
 
 Build a Windows 11 installer with your apps, desktop and setup preferences already chosen.
 
+https://github.com/user-attachments/assets/fd1526b4-9f89-43c3-97ad-fd5a0069d191
+
 [**▶ Watch the 93-second 4K showcase**](https://raw.githubusercontent.com/RaheemC4/TechLoungeOS-Builder/main/docs/preview.mp4)
 
 - Download Windows 11 from Microsoft or import an ISO, then choose an edition and components.
