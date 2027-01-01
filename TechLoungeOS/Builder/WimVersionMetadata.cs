@@ -19,24 +19,69 @@ internal static class WimVersionMetadata
         if(image.Name!="IMAGE" || (string?)windows.Element("ARCH")!="9" || verified<=source || verified.Major!=10 || verified.Minor!=0 ||
             (existing!=source && existing!=verified))throw new IOException("WIM metadata does not match the selected source or verified serviced version.");
         version.SetElementValue("BUILD",verified.Build);version.SetElementValue("SPBUILD",verified.Revision);
+        // Windows Setup also displays the author's plain-text description. Only
+        // refresh the exact source version header. Keep edition names and notes.
+        if(WindowsReleaseCatalog.ReleaseName(source) is {} oldName && WindowsReleaseCatalog.ReleaseName(verified) is {} newName)
+        {
+            var oldHeader=$"Version {oldName} / OS Build {source.Build}.{source.Revision}";
+            var newHeader=$"Version {newName} / OS Build {verified.Build}.{verified.Revision}";
+            foreach(var field in changed.Elements().Where(e=>e.Name=="DESCRIPTION" || e.Name=="DISPLAYDESCRIPTION"))
+                if(!field.HasElements && (field.Value==oldHeader || field.Value.StartsWith(oldHeader+" / ",StringComparison.Ordinal)))
+                    field.Value=newHeader+field.Value[oldHeader.Length..];
+        }
         return changed;
+    }
+    // WIMGAPI advances these two FILETIME values on a successful write.
+    // Compare everything else, including the creation time and the shape of the timestamp.
+    internal static bool Matches(XElement expected,XElement actual)
+    {
+        var copy=new XElement(actual);
+        var saved=copy.Element("LASTMODIFICATIONTIME");
+        var prior=expected.Element("LASTMODIFICATIONTIME");
+        if(saved!=null && prior!=null)
+        {
+            foreach(var field in new[]{"HIGHPART","LOWPART"})
+            {
+                var part=saved.Element(field);
+                if(part==null || part.HasElements || prior.Element(field) is not {} original ||
+                   !System.Text.RegularExpressions.Regex.IsMatch(part.Value,@"\A0[xX][a-fA-F0-9]{8}\z"))return false;
+                part.Value=original.Value;
+            }
+        }
+        return XNode.DeepEquals(expected,copy);
     }
     // Called only on the private, committed single-edition WIM after the offline registry/version checks passed.
     internal static void Update(string path,string scratch,Version source,Version verified)
     {
         Policy.RequireUnlinkedPath(path);SourcePreservation.RequireImageFile(path,1,long.MaxValue);Directory.CreateDirectory(scratch);
-        using var wim=WIMCreateFile(Path.GetFullPath(path),0xC0000000,3,0,0,out _);if(wim.IsInvalid)throw Failure();
-        Check(WIMSetTemporaryPath(wim,Path.GetFullPath(scratch)));
-        if(WIMGetImageCount(wim)!=1)throw new IOException("Version refresh requires the private single-edition WIM.");
-        using var image=WIMLoadImage(wim,1);if(image.IsInvalid)throw Failure();
-        var before=Read(image);var updated=WithVersion(before,source,verified);
-        if(!XNode.DeepEquals(before,updated))
+        XElement updated;
+        using(var wim=Open(path,scratch,0xC0000000))
+        using(var image=WIMLoadImage(wim,1))
         {
+            if(image.IsInvalid)throw Failure();
+            var before=Read(image);
+            updated=WithVersion(before,source,verified);
+            if(XNode.DeepEquals(before,updated))return;
             var bytes=Encoding.Unicode.GetBytes("\uFEFF"+updated.ToString(SaveOptions.DisableFormatting)+"\0");var data=Marshal.AllocHGlobal(bytes.Length);
             try{Marshal.Copy(bytes,0,data,bytes.Length);Check(WIMSetImageInformation(image,data,(uint)bytes.Length));}
             finally{Marshal.FreeHGlobal(data);}
         }
-        if(!XNode.DeepEquals(updated,Read(image)))throw new IOException("The verified Windows version did not persist in WIM metadata. No ISO will be exported.");
+        using var reader=Open(path,scratch,0x80000000);
+        using var persisted=WIMLoadImage(reader,1);
+        if(persisted.IsInvalid)throw Failure();
+        if(!Matches(updated,Read(persisted)))throw new IOException("Saved WIM metadata differs from the verified Windows version or original image details. No ISO will be exported.");
+    }
+    private static WimHandle Open(string path,string scratch,uint access)
+    {
+        var wim=WIMCreateFile(Path.GetFullPath(path),access,3,0,0,out _);
+        try
+        {
+            if(wim.IsInvalid)throw Failure();
+            Check(WIMSetTemporaryPath(wim,Path.GetFullPath(scratch)));
+            if(WIMGetImageCount(wim)!=1)throw new IOException("Version refresh requires the private single-edition WIM.");
+            return wim;
+        }
+        catch{wim.Dispose();throw;}
     }
     private static XElement Read(WimHandle image)
     {

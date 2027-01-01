@@ -22,12 +22,16 @@ internal static class DesktopWorkerChecks
             using System;using System.IO;using System.Threading;
             class Installer {
               static int Main(string[] args){
-                if(args.Length!=2 || args[0]!="--machine-installer" || (args[1]!="Runtimes" && args[1]!="Edge"))return 9;
+                if(args.Length!=2 || args[0]!="--machine-installer" || (args[1]!="Runtimes" && args[1]!="Edge" && args[1]!="Office"))return 9;
                 string root=Path.Combine(Environment.GetEnvironmentVariable("ProgramData"),"TechLoungeOS","MachineSetup");
                 string cache=Path.Combine(root,"payloads",args[1]);
                 if(File.Exists(Path.Combine(cache,"complete")))return 0;
                 File.AppendAllText(Path.Combine(root,"calls.txt"),args[1]+"\n");
                 if(File.Exists(Path.Combine(root,args[1]+".fail")))return 7;
+                if(args[1]=="Office"){
+                    if(!File.Exists(Path.Combine(root,"Office.ready")))return 0;
+                    cache=Directory.CreateDirectory(Path.Combine(cache,"TechLoungeOS-Office-State")).FullName;
+                }
                 for(int n=0;File.Exists(Path.Combine(root,args[1]+".hold"));n++){
                   if(n>200)return 8;Thread.Sleep(50);
                 }
@@ -100,5 +104,27 @@ internal static class DesktopWorkerChecks
             if(!parent.HasExited){parent.Kill();await parent.WaitForExitAsync();}
             if(child!=null){if(!child.HasExited)await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(12));child.Dispose();}
         }
+        // Exercise Office deferral, an absent input and a zero exit without a
+        // completion marker. None may publish completion or replay earlier steps.
+        var office=runtime with{Id="Office"};
+        File.WriteAllText(Path.Combine(queue,"steps.json"),JsonSerializer.Serialize(new[]{runtime,edge,office}));
+        foreach(var name in new[]{"complete","core-ready"})File.Delete(Path.Combine(queue,name));
+        var calls=Path.Combine(queue,"calls.txt");
+        var complete=Path.Combine(queue,"complete");
+        var officeDone=Path.Combine(queue,"Office.done");
+        check(await Invoke() && File.Exists(Path.Combine(queue,"core-ready")) && !File.Exists(complete) &&
+            File.ReadAllLines(calls).Length==4,"Office waits until the selected app phase requests it");
+        var file=Path.Combine(source,"install.ps1");
+        var saved=File.ReadAllBytes(file);
+        File.Delete(file);
+        check(!await Invoke() && !File.Exists(complete) && File.ReadAllLines(calls).Length==4,
+            "missing Office input cannot start an installer or publish completion");
+        File.WriteAllBytes(file,saved);
+        check(!await Invoke() && !File.Exists(officeDone) && !File.Exists(complete) && File.ReadAllLines(calls).Length==5,
+            "a successful exit without the Office completion check remains incomplete");
+        File.WriteAllText(Path.Combine(queue,"Office.ready"),"allow inert completion");
+        check(await Invoke() && await Invoke() && File.Exists(complete) && File.Exists(officeDone) &&
+            File.ReadAllLines(calls).Skip(4).SequenceEqual(new[]{"Office","Office"}),
+            "retry verifies the Office step once and preserves all prior successful installers");
     }
 }

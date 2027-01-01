@@ -30,7 +30,7 @@ internal static class NativeCurrentUsb
             throw new IOException("Only the owned disposable 16 GB virtual USB is permitted.");
         var prepared = await engine.Prepare(iso, work, usb, CancellationToken.None);
         if (prepared.IsoSha256 != expectedHash) throw new IOException("ISO changed after acceptance; no disk was erased.");
-        const string label = "TLOS_SETUP";
+        const string label = BootableDrive.DefaultVolumeLabel;
         await engine.Write(prepared, usb, "ERASE " + usb.Number, CancellationToken.None, label);
         var actual = (await runner.PowerShell("[string](((Get-Partition -DiskNumber " + usb.Number + ")|Get-Volume|Where-Object FileSystem -eq '" +
             (BootableDrive.SeparateData(prepared.Files) ? "NTFS" : "FAT32") + "').FileSystemLabel)")).Trim();

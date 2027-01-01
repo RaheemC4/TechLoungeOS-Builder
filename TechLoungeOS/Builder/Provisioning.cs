@@ -41,20 +41,25 @@ public static class Provisioning
         """ + SourcePresentation.FirstLogin + (wallpaperLibrary ? WallpaperPresets.LibraryShortcut : "") + (wallpaperName != null ? Wallpaper.FirstLogin(wallpaperName) : WallpaperPresets.FirstLogin(wallpaperPreset)) + (desktopDefaults ? "\n"+DesktopDefaults.FirstLogin+"\n"+InputDefaults.Script+LockScreen.FirstLogin : "") + (windowsRecovery || runtimePack || storeXbox || office || edge || legacyNetwork ? "\n"+DesktopSetup.FirstLogin+"\n" : "") + (windowsRecovery ? WindowsRecovery.FirstLogin : "") + (edge ? "\n" + EdgePack.FirstLogin : "") + (runtimePack ? "\n" + RuntimePack.FirstLoginCheck + "\n" + DefenderFirstLogin : "") + (storeXbox ? "\n" + StoreXbox.FirstLogin : "") + (gameMode ? """
 
           Invoke-Step 'game-mode' {
-            New-Item 'HKCU:\Software\Microsoft\GameBar' -Force | Out-Null
-            New-ItemProperty 'HKCU:\Software\Microsoft\GameBar' -Name AutoGameModeEnabled -Value 1 -PropertyType DWord -Force | Out-Null
+            $key='HKCU:\Software\Microsoft\GameBar'
+            if(!(Test-Path -LiteralPath $key)){New-Item -Path $key -Force | Out-Null}
+            New-ItemProperty -LiteralPath $key -Name AutoGameModeEnabled -Value 1 -PropertyType DWord -Force | Out-Null
           }
         """ : "") + (suggestions ? """
 
           Invoke-Step 'suggestions' {
-            New-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' -Force | Out-Null
-            New-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' -Name SystemPaneSuggestionsEnabled -Value 0 -PropertyType DWord -Force | Out-Null
+            $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+            if(!(Test-Path -LiteralPath $key)){New-Item -Path $key -Force | Out-Null}
+            New-ItemProperty -LiteralPath $key -Name SystemPaneSuggestionsEnabled -Value 0 -PropertyType DWord -Force | Out-Null
           }
         """ : "") + (legacyNetwork ? LegacyNetwork.Verify : "") + (currentTweaks ? TweaksInstaller.FirstLogin : "") + (recommended ? RecommendedProfile.FirstLogin : "") + "\n" + string.Join("\n", RecommendedApps.NormalizeIds(apps).Select(a => AppRecipes.Custom(a) ? AppRecipes.Script(a) : $$"""
           Invoke-Step '{{a}}' {
             Install-WinGetApp {{Policy.Ps(a)}}
           }
-        """)) + (office ? "\n" + DesktopSetup.OfficeFirstLogin + "\n" + OfficePack.FirstLogin : "") + (nvidia ? NvidiaSetup.FirstLogin : "") + (amdIntelGraphics ? GraphicsSetup.FirstLogin : "") + (desktopDefaults ? "\n"+DesktopSurface.FirstLogin(storeXbox) : "") + """
+        """)) + (office ? "\n" + DesktopSetup.OfficeFirstLogin + "\n" + OfficePack.FirstLogin : "")
+        + (nvidia ? "\n" + NvidiaSetup.FirstLogin : "")
+        + (amdIntelGraphics ? "\n" + GraphicsSetup.FirstLogin : "")
+        + (desktopDefaults ? "\n"+DesktopSurface.FirstLogin(storeXbox) : "") + """
 
           $tweaks = Join-Path $env:ProgramData 'TechLoungeOS\TechLoungeTweaks\TechLoungeTweaks.exe'
           if (Test-Path $tweaks) { Invoke-Step 'tweaks-shortcut' {
@@ -70,7 +75,18 @@ public static class Provisioning
             }
             $link.Save()
           } }
-        """ + (bootOptimizer ? "\n"+BootOptimizer.FirstLogin(apps) : "") + (standalone ? "\n"+Standalone.FirstLogin(apps) : "") + (desktopDefaults ? "\n"+PowerDefaults.FirstLogin : "") + "\n" + """
+        """ + (bootOptimizer ? "\n"+BootOptimizer.FirstLogin(apps) : "") + (standalone ? "\n"+Standalone.FirstLogin(apps) : "") + (desktopDefaults ? "\n"+PowerDefaults.FirstLogin : "")
+        + (storeXbox ? "\n" + StoreXbox.VerifyGamingServices : "") + "\n" + """
+          # Optional work also leaves receipts, so a count alone cannot prove every selected step ran.
+          $planPath=Join-Path $env:ProgramData 'TechLoungeOS\progress-plan.json'
+          if(!$script:failures.Count -and (Test-Path -LiteralPath $planPath)){
+            $plan=Get-Content -LiteralPath $planPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if(!$plan.steps){throw 'The setup checklist is empty or unreadable.'}
+            $finished=@(Get-ChildItem -LiteralPath $state -Filter '*.done' -File | ForEach-Object { $_.BaseName })
+            foreach($step in $plan.steps){
+              if($step -notin $finished){$script:failures.Add("$step was not completed. Retry setup.")}
+            }
+          }
           # Source setup may restart the PC during initial sign-in. Invite Hello
           # only after provisioning succeeds, rather than losing an early window.
           $helloRequest=Join-Path $env:ProgramData 'TechLoungeOS\account-setup\hello-requested'
@@ -261,7 +277,9 @@ public static class Provisioning
         Start-Process -FilePath (Join-Path $PSScriptRoot 'FirstLogin.exe') -ArgumentList '--open-tweaks' -WorkingDirectory $PSScriptRoot
         """;
 
-    public static void CopyTree(string source, string target)
+    public static void CopyTree(string source, string target)=>StageTree(source,target,false);
+
+    internal static void StageTree(string source,string target,bool move)
     {
         Policy.RequireUnlinkedPath(target);
         if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked paths are not accepted: " + source);
@@ -270,10 +288,20 @@ public static class Provisioning
         {
             if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) throw new IOException("Linked files are not accepted: " + file);
             var dest = Path.Combine(target, Path.GetFileName(file));
-            File.Copy(file, dest, false);
+            if(move)
+            {
+                try { File.Move(file,dest,false); }
+                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+                {
+                    // A reader can permit copying but prevent a rename. Never
+                    // replace a destination that appeared while preparing media.
+                    File.Copy(file,dest,false);
+                }
+            }
+            else File.Copy(file,dest,false);
             File.SetAttributes(dest, FileAttributes.Normal);
         }
-        foreach (var dir in Directory.EnumerateDirectories(source)) CopyTree(dir, Path.Combine(target, Path.GetFileName(dir)));
+        foreach (var dir in Directory.EnumerateDirectories(source)) StageTree(dir, Path.Combine(target, Path.GetFileName(dir)),move);
     }
 
     private static string HashFile(string path)

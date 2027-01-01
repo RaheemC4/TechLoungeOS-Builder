@@ -60,6 +60,15 @@ static class OfficeChecks
         check(SetupHooks.Prepare(media,mount), "existing OEM hook precedence is recognised");
         File.SetAttributes(Path.Combine(prepared,"Configuration.xml"),FileAttributes.ReadOnly);
         var officeStep=OfficePack.Stage(media,mount,prepared);
+        var privatePack=Path.Combine(fixture,"office-pack");
+        Provisioning.CopyTree(prepared,privatePack);
+        var privateMedia=Path.Combine(fixture,"private-media");
+        var privateStage=OfficePack.StagePrepared(privateMedia,mount,privatePack,true);
+        check(!Directory.EnumerateFiles(Path.Combine(privatePack,"Office"),"*",SearchOption.AllDirectories).Any() &&
+            File.Exists(Path.Combine(version,"stream.x64.x-none.dat")) &&
+            OfficePack.ValidateFiles(SetupHooks.OemScripts(privateMedia))=="16.0.1.2" &&
+            privateStage.Files.OrderBy(f=>f.Destination).SequenceEqual(officeStep.Files.OrderBy(f=>f.Destination)),
+            "the worker moves only private Office data and preserves every staged file and hash");
         check((File.GetAttributes(Path.Combine(SetupHooks.OemScripts(media),"Configuration.xml"))&FileAttributes.ReadOnly)==0 &&
             (File.GetAttributes(Path.Combine(prepared,"Configuration.xml"))&FileAttributes.ReadOnly)!=0,"Office staging makes its generated destination writable while retaining the supplied media attributes");
         var runtime=Path.Combine(fixture,"runtime");Directory.CreateDirectory(runtime);File.WriteAllText(Path.Combine(runtime,"install.ps1"),"# fixture");RuntimePack.Stage(mount,runtime);

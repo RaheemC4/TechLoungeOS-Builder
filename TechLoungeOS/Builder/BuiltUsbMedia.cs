@@ -72,14 +72,21 @@ public sealed partial class BootableDrive
         }
         if(!File.Exists(SplitReceipt(workspace))&&Directory.EnumerateFiles(Path.Combine(workspace,@"media\sources"),"install*.swm").Any())
             throw new IOException("Unrecognised split files were found in the working folder. Files were retained.");
-        RecoverSplitSource(workspace);
         var image=Path.Combine(workspace,@"media\sources\install.wim");
-        var required=!NeedsFullDataVolume(disk)&&File.Exists(image)&&new FileInfo(image).Length>Fat32Limit?checked(new FileInfo(image).Length+(1L<<30)):1L<<30;
+        // A split interrupted before the source was moved leaves the original
+        // WIM in place. Keep that exact file read-locked between recovery and
+        // the split preflight so they can share one complete SHA-256 pass.
+        using var lease=File.Exists(SplitReceipt(workspace)) && File.Exists(image)
+            ? OpenSplitSource(image) : null;
+        var recovered=RecoverSplitSource(workspace,ct);
         var storage=new DriveInfo(Path.GetPathRoot(workspace)!);
         if(storage.DriveType==DriveType.Network)throw new IOException("Use local working files, separate from the USB target.");
-        Policy.ValidateStorage(storage.DriveFormat,storage.AvailableFreeSpace,required,true);
+        Policy.ValidateStorage(storage.DriveFormat,storage.AvailableFreeSpace,1L<<30,true);
         log("Reusing your customised setup files directly. No temporary ISO or second media copy is needed.");
-        var prepared=await PrepareFiles(workspace,disk,ct);
+        var prepared=await PrepareFiles(workspace,disk,ct,beforeSplit:()=>{
+            RecordSplitSource(workspace,image,ct,lease==null ? null : recovered);
+            lease?.Dispose(); // DISM can now open the file, and the completed split can move it.
+        });
         var backup=Path.Combine(workspace,"usb-source.wim");
         try{if(File.Exists(backup))File.Delete(backup);}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException)
@@ -89,10 +96,16 @@ public sealed partial class BootableDrive
 
     private record SplitSource(long Bytes,string Sha256);
     private static string SplitReceipt(string workspace)=>Path.Combine(workspace,"usb-split-source.json");
-    private static void RecordSplitSource(string workspace,string image)
+    private static FileStream OpenSplitSource(string image)
+    {
+        Policy.RequireUnlinkedPath(image);
+        SourcePreservation.RequireImageFile(image,1,long.MaxValue);
+        return File.OpenRead(image);
+    }
+    private static void RecordSplitSource(string workspace,string image,CancellationToken ct,SplitSource? verified)
     {
         var receipt=SplitReceipt(workspace);
-        var expected=new SplitSource(new FileInfo(image).Length,Hash(image));
+        var expected=verified ?? new SplitSource(new FileInfo(image).Length,Hash(image,ct));
         if(File.Exists(receipt))
         {
             SourcePreservation.RequireImageFile(receipt,1,1<<20);
@@ -105,16 +118,16 @@ public sealed partial class BootableDrive
             JsonSerializer.Serialize(output,expected);output.Flush(true);
         }
     }
-    private static void RecoverSplitSource(string workspace)
+    private static SplitSource? RecoverSplitSource(string workspace,CancellationToken ct)
     {
-        var receipt=SplitReceipt(workspace);if(!File.Exists(receipt))return;
+        var receipt=SplitReceipt(workspace);if(!File.Exists(receipt))return null;
         SourcePreservation.RequireImageFile(receipt,1,1<<20);
         var expected=JsonSerializer.Deserialize<SplitSource>(File.ReadAllText(receipt))??throw new IOException("Split-image recovery receipt is invalid.");
         var image=Path.Combine(workspace,@"media\sources\install.wim");var backup=Path.Combine(workspace,"usb-source.wim");
         if(File.Exists(image)==File.Exists(backup))throw new IOException("Split-image recovery has an ambiguous source. Files were retained.");
         var source=File.Exists(backup)?backup:image;
         SourcePreservation.RequireImageFile(source,1,long.MaxValue);
-        if(new FileInfo(source).Length!=expected.Bytes || Hash(source)!=expected.Sha256)
+        if(new FileInfo(source).Length!=expected.Bytes || Hash(source,ct)!=expected.Sha256)
             throw new IOException("The split-image recovery source changed. Files were retained.");
         var parts=Directory.GetFiles(Path.Combine(workspace,@"media\sources"),"install*.swm");
         foreach(var part in parts)
@@ -125,5 +138,6 @@ public sealed partial class BootableDrive
         }
         if(source==backup)File.Move(backup,image,false);
         foreach(var part in parts){File.SetAttributes(part,FileAttributes.Normal);File.Delete(part);}
+        return expected;
     }
 }

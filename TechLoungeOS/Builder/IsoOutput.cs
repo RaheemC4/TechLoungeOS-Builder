@@ -27,14 +27,16 @@ internal static class IsoOutput
         if(Directory.Exists(path))throw new IOException("Choose an ISO filename, not a folder.");
         return new(path,File.Exists(path)?BootableDrive.Hash(path):null);
     }
-    internal static string Commit(string verifiedIso,Destination destination)
+    internal static string Commit(string verifiedIso,Destination destination,Action<double>? finalProgress=null,Action? onVerified=null,
+        (IsoStamp Stamp,string Hash)? verified=null)
     {
         verifiedIso=Path.GetFullPath(verifiedIso);Unlinked(verifiedIso);Unlinked(destination.Path);
         if(verifiedIso.Equals(destination.Path,StringComparison.OrdinalIgnoreCase) || !Path.GetDirectoryName(verifiedIso)!.Equals(Path.GetDirectoryName(destination.Path),StringComparison.OrdinalIgnoreCase))
             throw new IOException("Verified ISO replacement must use a separate temporary file in the destination folder.");
         // ReplaceFile requires the staged source handle to be closed on Windows.
         // Verify again after replacement and retain the old backup if readback fails.
-        var expected=BootableDrive.Hash(verifiedIso);
+        if(verified is {} receipt)receipt.Stamp.Confirm(verifiedIso);
+        var expected=verified?.Hash??BootableDrive.Hash(verifiedIso);
         string? backup=null;
         if(destination.PreviousHash is null)
             File.Move(verifiedIso,destination.Path,false); // A newly appeared file must never be overwritten.
@@ -46,13 +48,35 @@ internal static class IsoOutput
             backup=Path.Combine(Path.GetDirectoryName(destination.Path)!,".tlos-backup-"+Guid.NewGuid().ToString("N")+".iso");
             File.Replace(verifiedIso,destination.Path,backup);
         }
-        if(!BootableDrive.Hash(destination.Path).Equals(expected,StringComparison.OrdinalIgnoreCase))
+        // A replacement still has the old copy to verify. Only time the last checksum pass.
+        string FinalHash(string path)
+        {
+            if(finalProgress==null)return BootableDrive.Hash(path);
+            var size=new FileInfo(path).Length;
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            finalProgress(0);
+            var hash=UsbFileTransfer.Hash(path,CancellationToken.None,bytes=>{
+                if(size>0 && timer.ElapsedMilliseconds>=500)
+                {
+                    finalProgress(100d*bytes/size);
+                    timer.Restart();
+                }
+            });
+            finalProgress(100);
+            return hash;
+        }
+        // The recent-file shortcut must refer to the exact file we checked.
+        // Prevent a swap between the final hash and the identity capture.
+        using var saved=File.OpenRead(destination.Path);
+        var savedHash=backup is null?FinalHash(destination.Path):BootableDrive.Hash(destination.Path);
+        if(!savedHash.Equals(expected,StringComparison.OrdinalIgnoreCase))
             throw new IOException("The saved ISO did not pass its final checksum check."+(backup is null?"":" The previous ISO is retained at "+backup));
         if(backup is not null)
         {
-            if(!BootableDrive.Hash(backup).Equals(destination.PreviousHash,StringComparison.OrdinalIgnoreCase))throw new IOException("The saved ISO is verified, but the previous-file backup changed. It was retained at "+backup);
+            if(!FinalHash(backup).Equals(destination.PreviousHash,StringComparison.OrdinalIgnoreCase))throw new IOException("The saved ISO is verified, but the previous-file backup changed. It was retained at "+backup);
             File.Delete(backup);
         }
+        onVerified?.Invoke();
         return expected;
     }
     internal static void RemoveTemporary(string iso,string expectedHash)

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>TechLoungeOS.Background</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Builder/AppUpdates.cs;../Builder/UpdateTrust.cs;../Builder/UpdatePackage.cs;../Builder/UpdateCommit.cs;../Builder/UpdateStorage.cs;../Builder/UpdateCoordinator.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -55,13 +55,45 @@ internal static class WindowsUpdateMigrations
         return catalog.Routes;
     }
 
+    internal static IEnumerable<Route> Reviewed(string version)=>
+        Routes.Where(r=>r.SourceVersion==version).OrderByDescending(r=>Version.Parse(r.TargetVersion));
+
+    // Reject unsupported custom migrations before downloading any packages.
+    // Matching releases still need exact hashes and the mounted checks.
+    internal static string? Warning(Edition edition,Version target,string? ruleId,string? mount=null)
+    {
+        var source=Version.Parse(edition.Version);
+        if(target<=source)return null;
+        if(SourcePreservation.Classify("",[edition.ImageName],mount).Evidence.Length==0)return null;
+        // An image already at the reviewed monthly baseline needs only the
+        // pinned enablement package. There are NO migration exceptions for
+        // this path. Any protected difference still discards the update.
+        if(ruleId=="win11-26h2-x64" && source.Build==26200 && source.Revision==target.Revision &&
+            Routes.Any(r=>r.RuleId==ruleId && r.TargetVersion==target.ToString()))return null;
+        // An offer is provisional. The build worker independently identifies the
+        // original COMPACT image and checks both inventories before accepting it.
+        if(ruleId=="win11-26h2-x64" && edition.Version=="10.0.26200.9457" &&
+            !edition.ImageName.Trim().Equals("WINDOWS 11 IoT ENT - COMPACT + DEF",StringComparison.OrdinalIgnoreCase) &&
+            !(VerifiedCompactSource.Matches(edition) && target.ToString()==VerifiedCompactSource.TargetVersion))
+            return "This 26H2 update can restore files removed from this edition. You can keep customising 25H2 build 26200.9457 with its original settings and removals.";
+        if(Routes.Any(r=>r.RuleId==ruleId && r.SourceVersion==edition.Version && r.TargetVersion==target.ToString()))
+            return null;
+        return $"Builder can’t verify that build {target.Build}.{target.Revision} preserves this customised edition. Continue with {source.Build}.{source.Revision} to keep its settings and removed components.";
+    }
+
     internal static Route? Find(WindowsImageUpdates.Plan plan)=>Routes.SingleOrDefault(r=>
         plan.Feature?.RuleId==r.RuleId && plan.SourceVersion==r.SourceVersion && plan.TargetVersion==r.TargetVersion &&
         plan.Packages.Select(p=>p.Sha256).SequenceEqual(r.PackageSha256,StringComparer.OrdinalIgnoreCase));
 
-    internal static void RequireSource(Route? route,string mount,IReadOnlyDictionary<string,string> before,WindowsUpdatePreservation.Snapshot payloads)
+    internal static void RequireSource(Route? route,string mount,IReadOnlyDictionary<string,string> before,WindowsUpdatePreservation.Snapshot payloads,
+        VerifiedCompactSource? compact=null,string? edition=null)
     {
+        compact?.RequireSource(route,mount,edition,before,payloads);
         if(route is null)return;
+        // Recheck the actual image even for a renamed edition or a prebuilt plan.
+        if(route is {SourceVersion:"10.0.26200.9457",TargetVersion:"10.0.26300.9725"} &&
+            compact is null && payloads.AbsentPayloads.Contains(VerifiedCompactSource.Folder,StringComparer.OrdinalIgnoreCase))
+            throw new UpdateConflictException("This update would restore a component removed from this image. The original edition will be kept.");
         RequireServices(route,before);
         if(route.Tasks is { } task && (before.GetValueOrDefault(TaskCacheIdentity.RawKey)!=task.BeforeRaw || before.GetValueOrDefault(WindowsUpdateMetadata.TaskFilesKey)!=task.BeforeFiles))
             throw new IOException("This Windows upgrade's reviewed task migration does not match your source task definitions or permissions. Existing task customisations were retained; no update was applied.");

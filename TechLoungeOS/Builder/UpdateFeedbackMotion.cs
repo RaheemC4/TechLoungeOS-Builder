@@ -6,7 +6,7 @@ namespace TechLoungeOS;
 
 public partial class MainWindow
 {
-    private bool AnimateUpdateFeedback=>SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast && IsVisible;
+    private bool AnimateUpdateFeedback=>SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast && IsVisible && WindowState!=WindowState.Minimized;
     private void SetUpdateCheckingMotion(bool checking)
     {
         var rotation=(RotateTransform)UpdateCheckIcon.RenderTransform;
@@ -25,7 +25,7 @@ public partial class MainWindow
         UpdateFeedback.BeginAnimation(OpacityProperty,null);
         PreviousUpdateFeedback.BeginAnimation(OpacityProperty,null);
         PreviousUpdateFeedback.Text=previous;UpdateFeedback.Text=summary;
-        // Both labels share a reserved slot. Opacity never changes layout or moves the button.
+        // Both labels share a reserved slot so that the panel stays still.
         if(!AnimateUpdateFeedback){PreviousUpdateFeedback.Opacity=0;UpdateFeedback.Opacity=1;return;}
         PreviousUpdateFeedback.Opacity=0;UpdateFeedback.Opacity=1;
         var duration=TimeSpan.FromMilliseconds(180);

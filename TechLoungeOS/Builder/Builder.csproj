@@ -5,11 +5,13 @@
     <Version>0.1.46</Version><AssemblyVersion>0.1.46.0</AssemblyVersion><Product>TechLoungeOS Builder</Product>
     <UseWPF>true</UseWPF><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets/TechLoungeOS-Builder-v2.ico</ApplicationIcon>
+    <ApplicationIcon>Assets/TechLoungeOS-Builder-v3.ico</ApplicationIcon>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup><Using Include="System.IO"/><EmbeddedResource Include="WindowsUpgradeRules.json" LogicalName="TechLoungeOS.WindowsUpgradeRules.json"/></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="UiChecks"/></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="WindowsUpdateReview"/></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="TechLoungeOS.Studio"/></ItemGroup>
   <ItemGroup><Resource Include="../FirstLogin/Fonts/Sora-*.ttf" Link="Fonts/%(Filename)%(Extension)"/></ItemGroup>
   <ItemGroup><EmbeddedResource Include="NvidiaSetup.ps1" LogicalName="TechLoungeOS.NvidiaSetup.ps1"/></ItemGroup>
   <ItemGroup><EmbeddedResource Include="SourcePresentation.ps1" LogicalName="TechLoungeOS.SourcePresentation.ps1"/></ItemGroup>
@@ -21,8 +23,9 @@
   <ItemGroup><EmbeddedResource Include="Deployment/Wimlib/*" Exclude="Deployment/Wimlib/NOTICE.txt" LogicalName="TechLoungeOS.WimPacking.%(Filename)%(Extension)"/></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Artwork/catalog.json" LogicalName="TechLoungeOS.Builder.Artwork.catalog.json" />
-    <Resource Include="Assets/TechLoungeOS-Builder-v2.ico" />
-    <Resource Include="Assets/TechLoungeOS-Builder-v2.png" />
+    <Resource Include="Assets/DownloadDisc.png" />
+    <Resource Include="Assets/TechLoungeOS-Builder-v3.ico" />
+    <Resource Include="Assets/TechLoungeOS-Builder-v3.png" />
     <Resource Include="Assets/TechLoungeOS-Builder.ico" />
     <Resource Include="Assets/TechLoungeOS-Builder.png" />
     <Content Include="Artwork/THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />

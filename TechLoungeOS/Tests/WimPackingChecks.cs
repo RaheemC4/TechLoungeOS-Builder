@@ -8,11 +8,18 @@ internal static class WimPackingChecks
         try
         {
             var choice=new BuildOptions("unused.iso",1,root,"unused-output.iso","unused-tool",[],[],false,false,null);
-            if(!WimPacking.Needed(choice,18_000_000_000) || WimPacking.Needed(choice,14_000_000_000) ||
-                WimPacking.Needed(choice with{Target16GbUsb=false,UsbTargetBytes=62_000_000_000},18_000_000_000) ||
-                !WimPacking.Needed(choice with{Target16GbUsb=false,UsbTargetBytes=16_000_000_000},18_000_000_000) ||
-                !WimPacking.Needed(choice with{UsbTargetBytes=62_000_000_000},18_000_000_000))
-                throw new Exception("Packing must depend on actual capacity while saved ISOs retain their conservative target.");
+            // Actual COMPACT + DEF requirement after compression, including the boot volume and headroom.
+            const long updated=15_780_270_367;
+            if(WimPacking.Needed(choice,18_000_000_000) || WimPacking.NearLimit(choice,updated,9_000_000_000))
+                throw new Exception("Saving only an ISO must skip USB packing.");
+            foreach(bool save in new[]{true,false}){
+                var usb=choice with{ExportIso=save,UsbTargetBytes=16_000_000_000};
+                if(WimPacking.Needed(usb,updated) || !WimPacking.Needed(usb,18_000_000_000) ||
+                    !WimPacking.Needed(usb with{UsbTargetBytes=updated-1},updated) ||
+                    WimPacking.Needed(usb with{UsbTargetBytes=updated},updated) ||
+                    WimPacking.Needed(usb with{UsbTargetBytes=62_000_000_000},18_000_000_000))
+                    throw new Exception("The real USB capacity must apply with or without an ISO copy.");
+            }
             if(BuildResources.CompressionThreads(16,16UL<<30)!=8||BuildResources.CompressionThreads(16,4UL<<30)!=2||
                 BuildResources.CompressionThreads(1,16UL<<30)!=1||BuildResources.CompressionThreads(32,2UL<<30)!=1)
                 throw new Exception("Compression must respect CPU count, low-memory limits and the eight-thread ceiling.");

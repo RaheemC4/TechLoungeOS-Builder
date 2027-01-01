@@ -7,6 +7,7 @@ namespace TechLoungeOS;
 // The protected build manifest pins input bytes before they reach the privileged cache.
 public static class DesktopSetup
 {
+    internal const long MaximumStepBytes = 10L << 30;
     public record Input(string Root, string Path, string Destination, long Bytes, string Sha256);
     public record Step(string Id, Input[] Files);
     private static readonly string[] Order = ["Runtimes", "Edge", "StoreXbox", "HWiNFO", "LegacyNetwork", "Recovery", "Office"];
@@ -35,7 +36,7 @@ public static class DesktopSetup
             return new Input(sourceRoot, sourcePrefix + "\\" + relative, relative, input.Length,
                 Convert.ToHexString(SHA256.HashData(input)));
         }).ToArray();
-        if (files.Length is < 1 or > 4096 || files.Sum(f => f.Bytes) > 10L * 1024 * 1024 * 1024)
+        if (files.Length is < 1 or > 4096 || files.Sum(f => f.Bytes) > MaximumStepBytes)
             throw new IOException("Desktop setup payload exceeds its budget.");
         Validate(new(id, files));
         return new(id, files);
@@ -47,7 +48,7 @@ public static class DesktopSetup
             step.Files.Any(f => f == null || f.Root is not ("Windows" or "Common") || !Relative(f.Path) || !Relative(f.Destination) ||
                 f.Bytes < 0 || f.Bytes > 4L * 1024 * 1024 * 1024 || f.Sha256 is not { Length: 64 } || !f.Sha256.All(Uri.IsHexDigit)) ||
             step.Files.Select(f => f.Destination).Distinct(StringComparer.OrdinalIgnoreCase).Count() != step.Files.Length ||
-            step.Files.Sum(f => f.Bytes) > 10L * 1024 * 1024 * 1024)
+            step.Files.Sum(f => f.Bytes) > MaximumStepBytes)
             throw new IOException("Unsafe desktop setup manifest.");
     }
 

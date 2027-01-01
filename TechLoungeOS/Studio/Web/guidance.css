@@ -1,0 +1,139 @@
+
+/* First-use actions and reversible app choices. */
+#steps[hidden],.topline [hidden]{display:none}
+#steps button:disabled{opacity:.64}
+.editionHelp{display:block;color:var(--soft);margin-top:8px;font-size:13px}
+.file .tools{gap:9px}
+.file .tools button{padding-inline:13px}
+.file .tools .sampleChoice{background:transparent;border-color:transparent;box-shadow:none;color:var(--blue)}
+.file .tools .sampleChoice:hover{background:var(--raised)}
+.componentChoice{background:var(--panel);border:0;box-shadow:none;border-radius:0;gap:12px;min-height:57px;font-weight:600;text-align:left;padding:12px 16px}
+.componentChoice .glyph{display:grid;place-items:center;color:var(--blue)}
+.componentChoice .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.componentChoice:focus-visible{outline-offset:-3px}
+.componentChoice:active:enabled{transform:scale(.988)}
+.componentChoice .itemState{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--soft);white-space:nowrap}
+.itemState .ico{width:15px;height:15px}
+.omitted{background:#2a2341}
+.omitted .itemState{color:#dbc0ff}
+.removalGrid>:last-child:nth-child(odd){grid-column:1/-1}
+.appFilters{padding:12px 15px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line)}
+.appFilters .search{margin:0;flex:1;min-width:0}
+.appFilters input{width:100%}
+#page .search #query{padding-right:max(48px,2.9rem);min-height:max(44px,2.5rem)}
+#query::-webkit-search-cancel-button{display:none}
+#query:placeholder-shown+.clearQuery{display:none}
+#page .search .clearQuery{
+ position:absolute;right:0;top:0;height:100%;width:max(46px,2.7rem);min-height:0;
+ border:0;padding:0;background:transparent;box-shadow:none;color:var(--soft);cursor:pointer;
+ outline-offset:-4px;transform:none
+}
+#page .search .clearQuery:before{
+ content:"";position:absolute;inset:5px;border-radius:7px;transition:background-color .15s
+}
+#page .search .clearQuery .ico{position:relative;inset:auto;transform:none;pointer-events:none;width:1.15rem;height:1.15rem;stroke-width:2.5;color:inherit}
+#page .search .clearQuery:is(:hover,:focus-visible){color:#fff}
+#page .search .clearQuery:is(:hover,:focus-visible):before{background:#bca2ff38}
+#page .search .clearQuery:active:before{background:#bca2ff61}
+@media(forced-colors:active){#page .search .clearQuery:hover{outline:2px solid Highlight}}
+.appgrid .appitem .grow{overflow-wrap:anywhere}
+#page #results:has(.appitem small){grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
+.appgrid .appitem .grow:has(small)>*{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.appgrid .appitem .grow small{font-size:.8em;font-weight:400;line-height:1.2}
+.appgrid .appPlaceholder{flex:none;display:grid;place-items:center;background:#42395a;color:#d4bfff;border-radius:7px}
+.appgrid .logo[title]{border-radius:18%}
+.appFilters:has(+#results[aria-busy=true]) .search>.ico{color:var(--blue)}
+@media(prefers-reduced-motion:no-preference){
+ .appFilters:has(+#results[aria-busy=true]) .search>.ico{animation:lookingUp .7s alternate ease-in-out infinite}
+ @keyframes lookingUp{to{opacity:.45}}
+}
+.starterGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line)}
+.starterGrid>div{display:flex;gap:9px;align-items:center;padding:14px;background:var(--panel);overflow-wrap:anywhere;font-size:14px;font-weight:600}
+.starterGrid .logo{width:24px;height:24px}
+.starterGrid .ico{color:var(--blue);flex-shrink:0;width:16px}
+.row .grow,.choice .grow,.heroText p{min-width:0;overflow-wrap:anywhere}
+.choice:disabled{opacity:.66}
+.row [data-do^="edit-choice"]{flex-shrink:0}
+@media(max-width:1130px){
+ .componentChoice{padding-inline:12px;gap:8px}
+ .componentChoice .glyph{display:none}
+ .file .tools button{padding-inline:10px}
+}
+@media(max-width:780px){
+ .starterGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .componentChoice .glyph{display:grid}
+}
+@media(max-width:590px){
+ .file .tools{align-items:stretch}
+ .file .tools [data-do=browse]{flex:1 0 100%}
+ .file .tools [data-do=download],.file .tools .sampleChoice{flex:auto}
+ .between:has([data-do=preset]){flex-wrap:wrap;gap:8px}
+ .between .tools{flex-wrap:wrap}
+ .appFilters{padding:9px}
+ .appFilters button{padding-inline:9px;flex-shrink:0}
+ .row:has([data-do=direct]),.row:has([data-do=disk]),.row:has([data-do=review]){flex-wrap:wrap}
+ .row [data-do=direct],.row [data-do=disk],.row [data-do=review]{flex:1 0 100%}
+ .starterGrid>div{font-size:13px;padding:10px 8px;gap:6px}
+ .starterGrid .logo{width:20px;height:20px}
+}
+@media(max-width:410px){
+ .starterGrid{grid-template-columns:1fr}
+ .appFilters .search>.ico{display:none}
+ .appFilters input{padding-inline:9px}
+}
+
+#recentSlot{display:contents}
+.recentIso .panel{background:linear-gradient(109deg,#29233c,var(--panel));border-color:#483960}
+.recentIso .row{flex-wrap:wrap;gap:12px}
+.recentIso .row .grow{flex-basis:185px}
+.recentLocation{display:flex;align-items:baseline;gap:.35em;white-space:nowrap}
+.recentLocation bdi{overflow:hidden;text-overflow:ellipsis}
+.recentPath{color:var(--soft);overflow-wrap:anywhere;font-size:14px}
+.recentIso .tools{gap:8px}
+.recentIso .tools button{padding-inline:12px}
+.recentIso [data-do=recent-forget]{color:var(--soft);background:transparent;border-color:transparent;padding:0 4px;min-height:24px}
+.recentIso [data-do=recent-forget]:hover{color:var(--text);text-decoration:underline}
+@media(max-width:1070px){.recentIso .row>.glyph{display:none}}
+@media(max-width:660px){.recentIso .tools{width:100%}.recentIso .tools button{flex:1;white-space:nowrap;padding-inline:7px}}
+
+/* The PC upgrade and existing-ISO paths are separate from the five editing steps. */
+.topline .launchChoice{min-height:46px;height:auto;width:auto;padding:7px 15px;text-align:left;line-height:1.25;border-radius:12px;gap:11px}
+.topline .launchChoice span{display:block;white-space:nowrap;font-weight:700}
+.topline .launchChoice small{margin:2px 0 0;font-size:11.5px;font-weight:500;line-height:1.25;color:var(--soft)}
+.topline .launchChoice .ico{width:22px;height:22px}
+.topline .usbLaunch{background:#211e2d;border-color:#484158}
+.topline .pcLaunch,.topline .pcLaunch:hover:enabled{color:#241341;background:linear-gradient(112deg,#bda7ff,#e4d0ff);border-color:#e2d1ff;box-shadow:inset 0 1px #fff9,0 4px 18px #a276ff1e}
+.topline .pcLaunch small{color:#433265}
+.topline .pcLaunch .ico{color:#362055}
+.topline .pcLaunch:hover:enabled{background:linear-gradient(112deg,#d1bbff,#f2dfff);box-shadow:0 3px 18px #a880ff4a}
+.topline .pcLaunch:active:enabled{background:#c2aaff}
+.topline .pcLaunch:hover:enabled .ico{animation:starLift .55s ease-out}
+.topline .launchChoice[hidden],body[data-job] .topline .launchChoice{display:none}
+@media(max-width:960px),(max-height:740px){
+ .topline .launchChoice{padding:8px 12px;gap:7px;min-height:37px}
+ .topline .launchChoice small{display:none}
+ .topline .launchChoice .ico{width:18px;height:18px}
+}
+@media(max-width:785px){.topline:has(.launchChoice) .tag{display:none}.topline .launchChoice{font-size:13px;padding-inline:10px}}
+@media(max-width:690px){
+ body:not([data-job]) .topline:has(.usbLaunch:not([hidden])){flex-wrap:wrap;height:auto;padding-block:7px;row-gap:6px}
+ .topline:has(.usbLaunch:not([hidden])) .launchChoice{order:2;flex:1 1 43%;justify-content:center}
+ .topline:has(.usbLaunch:not([hidden])) .usbLaunch{margin-left:0}
+ .topline .brand{font-size:16px;gap:6px}
+ .topline .brand img{width:33px;height:33px}
+}
+@media(max-width:455px){
+ .topline .launchChoice{font-size:12px;padding:7px 8px;gap:5px}
+ .topline:has(.usbLaunch[hidden]) .brand span{font-size:13px}
+ .topline:has(.usbLaunch[hidden]) .brand img{width:27px;height:27px}
+ .topline .launchChoice .ico{width:16px;height:16px}
+}
+@media(max-width:375px){.topline .launchChoice .ico{display:none}}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.topline .pcLaunch:hover:enabled .ico{animation:none}}
+
+.destination .tools{gap:5px;justify-content:flex-end}
+.destination .tools button{font-size:13px;padding-inline:11px}
+.destination .row,.row:has([data-do=show-folder]){flex-wrap:wrap}
+.destination .row .grow,.row:has([data-do=show-folder]) .grow{min-width:min(100%,215px);overflow-wrap:anywhere}
+.destination .row small,.row:has([data-do=show-folder]) .grow small{user-select:text;overflow-wrap:anywhere}
+@media(max-width:600px){.destination .tools{width:100%}.destination .tools button{flex:1}}

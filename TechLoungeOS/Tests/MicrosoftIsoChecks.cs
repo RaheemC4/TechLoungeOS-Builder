@@ -20,10 +20,13 @@ internal static class MicrosoftIsoChecks
         check(currentNames[0].Id=="27128"&&currentNames[1].Id=="27160","The live Microsoft UK language spelling retains UK-first ordering");
         Reject(()=>MicrosoftIso.Languages("""{"Skus":[{"Id":1,"Language":"English"},{"Id":1,"Language":"Other"}]}"""),"Duplicate Microsoft language identities are rejected");
         Reject(()=>MicrosoftIso.Languages("""{"Errors":[{"Value":"refused"}]}"""),"Microsoft refusal remains a visible failure");
+        try{MicrosoftIso.Link("""{"Errors":[{"Value":"Sentinel marked this request as rejected."}]}""");check(false,"Expected provider refusal");}
+        catch(IOException ex){check(ex.Message.StartsWith("Microsoft declined"),"A declined download is distinguished from a connection error");}
         var link=MicrosoftIso.Link("""{"ProductDownloadOptions":[{"DownloadType":2,"Uri":"https://download.microsoft.com/arm64.iso"},{"DownloadType":1,"Uri":"https://download.microsoft.com/x64.iso","LocalizedProductDisplayName":"Windows 11"}]}""");
         check(link.FileName=="x64.iso"&&link.Sha256 is null,"The x64 link is selected without claiming a missing published hash was verified");
         Reject(()=>MicrosoftIso.Link("""{"ProductDownloadOptions":[{"DownloadType":2,"Uri":"https://download.microsoft.com/arm64.iso"}]}"""),"ARM64-only replies do not offer an unsupported image");
         Reject(()=>MicrosoftIso.DirectLink("https://download.microsoft.com/a%2Fb.iso"),"Encoded filename separators are rejected");
+        Reject(()=>MicrosoftIso.DirectLink("https://download.microsoft.com/NUL.iso"),"Reserved download names are rejected before the save prompt");
         var bytes=new byte[2*1024*1024];Encoding.ASCII.GetBytes("CD001").CopyTo(bytes,32769);
         var sha=Convert.ToHexString(SHA256.HashData(bytes));
         var folder=Path.Combine(root,"official-iso");Directory.CreateDirectory(folder);
@@ -66,17 +69,47 @@ internal static class MicrosoftIsoChecks
         }));
         try{await new MicrosoftIso(shortReply).Download(selected,Path.Combine(folder,"short.iso"),null,CancellationToken.None);check(false,"Truncated download is rejected");}
         catch(IOException){check(!Directory.GetFiles(folder,"*.partial").Any()&&!File.Exists(Path.Combine(folder,"short.iso")),"A truncated download is cleaned up and cannot be imported");}
+        using var slow=new HttpClient(new Handler(_=>{
+            var content=new StreamContent(new StalledStream());content.Headers.ContentLength=bytes.Length;
+            return new(HttpStatusCode.OK){Content=content};
+        }));
+        var stalled=Path.Combine(folder,"stalled.iso");
+        try{
+            await new MicrosoftIso(slow){ReadTimeout=TimeSpan.FromMilliseconds(100)}.Download(selected,stalled,null,CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+            check(false,"Stalled ISO body must time out");
+        }catch(OperationCanceledException){
+            check(!File.Exists(stalled)&&!Directory.EnumerateFiles(folder,"*.partial").Any(),"Stalled response releases its private partial file");
+        }
         var sequence=new List<string>();
         using var catalogueClient=new HttpClient(new Handler(request=>
         {
             var url=request.RequestUri!;sequence.Add(url.Host+url.AbsolutePath);
-            var body=url.Host=="vlscppe.microsoft.com"?"tags":url.AbsolutePath.EndsWith("mdt.js",StringComparison.Ordinal)?"var x='?w=ABC123';rticks=\\\"+987654":
+            var body=url.AbsolutePath.EndsWith("mdt.js",StringComparison.Ordinal)?"var x='?w=ABC123';rticks=\\\"+987654":
                 url.Host=="ov-df.microsoft.com"?"session":url.AbsolutePath.Contains("getskuinformationbyproductedition",StringComparison.Ordinal)?"""{"Skus":[{"Id":2,"Language":"English International"},{"Id":1,"Language":"English"}]}""":
                 "<select id='product-edition'><option value='3210'>Windows 11</option></select>";
             return new(HttpStatusCode.OK){Content=new StringContent(body)};
         }));
         var catalogue=await new MicrosoftIso(catalogueClient).Catalogue(CancellationToken.None);
-        check(catalogue.Product=="3210"&&Guid.TryParse(catalogue.Session,out _)&&catalogue.Languages[0].Id=="2"&&sequence.Count==5,"The anonymous Microsoft catalogue session follows the complete page/session/language flow");
+        check(catalogue.Product=="3210"&&Guid.TryParse(catalogue.Session,out _)&&catalogue.Languages[0].Id=="2"&&
+            sequence.SequenceEqual(new[]{"www.microsoft.com/en-us/software-download/windows11","ov-df.microsoft.com/mdt.js",
+                "ov-df.microsoft.com/","www.microsoft.com/software-download-connector/api/getskuinformationbyproductedition"}),
+            "The catalogue goes directly from the Windows page to the descriptor, session and language list");
+        using var offline=new HttpClient(new Handler(_=>throw new HttpRequestException(HttpRequestError.SecureConnectionError,"see inner exception")));
+        try{await new MicrosoftIso(offline).Catalogue(CancellationToken.None);check(false,"TLS failure expected");}
+        catch(IOException ex){check(ex.Message.Contains("www.microsoft.com")&&!ex.Message.Contains("inner exception")&&ex.InnerException is HttpRequestException,
+            "TLS errors identify the Microsoft host and retain the original diagnostic");}
+        using var cancelledLookup=new CancellationTokenSource();
+        cancelledLookup.Cancel();
+        try{await new MicrosoftIso(catalogueClient).Resolve(catalogue,catalogue.Languages[0],cancelledLookup.Token);check(false,"Expected cancelled link request");}
+        catch(OperationCanceledException){check(sequence.Count==4,"Cancelling an immediate link lookup sends no request");}
+    }
+    private sealed class StalledStream:MemoryStream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer,CancellationToken ct=default)
+        {
+            await Task.Delay(Timeout.Infinite,ct);
+            return 0;
+        }
     }
     private sealed class Handler(Func<HttpRequestMessage,HttpResponseMessage> response):HttpMessageHandler
     {

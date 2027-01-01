@@ -15,6 +15,11 @@ internal static class AppArtwork
     private record IconEntry(string File, string Sha256);
     private static readonly Dictionary<string, IconEntry> Icons = LoadCatalog();
 
+    private const string Prefix = "TechLoungeOS.AppIcons.";
+    private static readonly Dictionary<string,string> Packaged = typeof(AppArtwork).Assembly.GetManifestResourceNames()
+        .Where(n => n.StartsWith(Prefix, StringComparison.Ordinal) && n.EndsWith(".png",StringComparison.Ordinal))
+        .ToDictionary(n => n[Prefix.Length..^4],StringComparer.OrdinalIgnoreCase);
+
     private static Dictionary<string, IconEntry> LoadCatalog()
     {
         using var stream = typeof(AppArtwork).Assembly.GetManifestResourceStream("TechLoungeOS.Builder.Artwork.catalog.json")!;
@@ -23,17 +28,17 @@ internal static class AppArtwork
 
     public static Task<BitmapImage?> Get(CatalogApp app)
     {
-        if (RecommendedApps.IsDiscord(app.Id)) app = app with { Id = "Discord.Discord" };
-        if (RecommendedApps.IsChatGPT(app.Id)) app = app with { Id = "OpenAI.ChatGPT" };
-        var key = app.Id + "/" + app.Version;
-        if (Cache.TryGetValue(key, out var cached)) return cached;
+        app = app with { Id = RecommendedApps.Identity(app.Id) };
+        var embedded=app.Id.ToUpperInvariant() switch{"DISCORD.DISCORD"=>"Discord","OPENAI.CHATGPT"=>"ChatGPT","STREMIO.STREMIO"=>"Stremio","PROTON.PROTONVPN"=>"ProtonVPN","BRAVE.BRAVE"=>"Brave","GOOGLE.CHROME"=>"Chrome","VALVE.STEAM"=>"Steam","GURU3D.AFTERBURNER"=>"Afterburner","REALIX.HWINFO"=>"HWiNFO",_=>app.Id};
+        var bundled = Packaged.TryGetValue(embedded, out var resource);
+        var key = bundled ? app.Id : app.Id + "/" + app.Version;
+        if (Cache.TryGetValue(key, out var cached) && !(cached.IsCompletedSuccessfully && cached.Result is null)) return cached;
         if (Cache.Count >= 300) Cache.Clear();
-        var embedded=app.Id.ToUpperInvariant() switch{"DISCORD.DISCORD"=>"Discord","OPENAI.CHATGPT"=>"ChatGPT","STREMIO.STREMIO"=>"Stremio","PROTON.PROTONVPN"=>"ProtonVPN","BRAVE.BRAVE"=>"Brave","GOOGLE.CHROME"=>"Chrome","VALVE.STEAM"=>"Steam","GURU3D.AFTERBURNER"=>"Afterburner","REALIX.HWINFO"=>"HWiNFO",_=>null};
-        if(embedded!=null)
+        if (bundled)
         {
-            using var stream=typeof(AppArtwork).Assembly.GetManifestResourceStream("TechLoungeOS.AppIcons."+embedded+".png")??throw new IOException("Packaged app icon is missing: "+embedded);
+            using var stream=typeof(AppArtwork).Assembly.GetManifestResourceStream(resource!)??throw new IOException("Packaged app icon is missing: "+embedded);
             using var bytes=new MemoryStream();stream.CopyTo(bytes);
-            return Cache[key]=Task.FromResult<BitmapImage?>(DecodeBitmap(bytes.ToArray(),0));
+            return Cache[key]=Task.FromResult<BitmapImage?>(DecodeBitmap(bytes.ToArray(),embedded==app.Id?96:0));
         }
         return Cache[key] = Fetch(app);
     }

@@ -20,7 +20,11 @@ public partial class MainWindow
                 (edition.Architecture=="9"?"64-bit":edition.Architecture)+" · build "+edition.Version;
         }
         RefreshApps();
+        if(ResetChoicesButton!=null)ResetChoicesButton.Visibility=Editions.SelectedItem is Edition?Visibility.Visible:Visibility.Collapsed;
+        IncludeWindowsUpdate=false;
         ResetWindowsVersionStatus();
+        if(Editions.SelectedItem is Edition && WindowsVersionCheck!=null)HighlightUpdate(WindowsVersionCheck);
+        if(wallpaperReady && WallpaperMode.SelectedIndex==2)WallpaperPresetChanged(sender,e);
     }
     private void ShowSearchResults(CatalogApp[] results)
     {

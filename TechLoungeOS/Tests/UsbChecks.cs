@@ -40,6 +40,15 @@ static class UsbChecks
         check(BootableDrive.PlannedBootPartition(good with{Size=16_000_000_000L},large)==771L<<20&&BootableDrive.BootFiles(large).Length==5,
             "large installation and Office files stay on NTFS; only the existing boot chain is duplicated onto FAT32");
         var ordinary=large.Select(f=>f.RelativePath==@"sources\install.esd"?f with{RelativePath=@"sources\install.wim"}:f).ToArray();
+        var exact=good with{Size=BootableDrive.RequiredMediaBytes(ordinary)};
+        check(!BootableDrive.SplitRequired(exact,ordinary)&&BootableDrive.PlannedBootPartition(exact,ordinary)==771L<<20&&
+            !BootableDrive.SplitRequired(good with{Size=32_000_000_000L},ordinary),
+            "an intact WIM fits on NTFS with the complete FAT32 boot tree and normal capacity reserves");
+        check(BootableDrive.SplitRequired(exact with{Size=exact.Size-1},ordinary),
+            "one byte below the dual-volume budget retains the small-drive split");
+        check(!BootableDrive.SplitRequired(exact,large) &&
+            !BootableDrive.SplitRequired(exact,[..ordinary,new(@"sources\other.dat",5L<<30,"")]),
+            "splitting never substitutes for a required NTFS data partition");
         check(BootableDrive.RequiredIsoUsbBytes(ordinary)==11_304_506_368L&&BootableDrive.RequiredIsoUsbBytes(large)==12_112_958_464L,
             "ISO budgeting retains ordinary WIM splitting and charges dual partitions only for files that require NTFS");
         try{BootableDrive.PlannedBootPartition(good with{Size=8_000_000_000L},large);throw new Exception("Oversized dual layout accepted");}catch(IOException){check(true,"combined boot/data capacity is rejected before erase");}
@@ -47,6 +56,13 @@ static class UsbChecks
         try{BootableDrive.BootPartitionBytes(large.Where(f=>f.RelativePath!="bootmgr").ToArray());throw new Exception("Missing boot file accepted");}catch(IOException){check(true,"a large data image cannot bypass required boot files");}
         try{BootableDrive.BootPartitionBytes(large.Select(f=>f.RelativePath==@"sources\boot.wim"?f with{Length=5L<<30}:f).ToArray());throw new Exception("Oversized boot image accepted");}catch(IOException){check(true,"a boot image exceeding FAT32 is rejected without changing its contents");}
         var work=Path.Combine(root,"usb-prepared");var media=Path.Combine(work,"media");Directory.CreateDirectory(media);
+        var checking=Path.Combine(root,"hash-progress");Directory.CreateDirectory(checking);
+        foreach(var name in new[]{"a.wim","b.wim","c.wim"})File.WriteAllBytes(Path.Combine(checking,name),new byte[3<<20]);
+        var percents=new List<int>();
+        var scanned=BootableDrive.Scan(checking,CancellationToken.None,percents.Add);
+        check(scanned.SequenceEqual(BootableDrive.Scan(checking)) && percents.Count>1 &&
+            percents.SequenceEqual(percents.Distinct().Order()) && percents[^1]==99,
+            "USB setup checks report increasing aggregate byte progress without changing hashes or prematurely completing");
         File.WriteAllText(Path.Combine(media,"setup.exe"),"fixture only; never executed");
         var files=BootableDrive.Scan(media);var prepared=new PreparedUsb(work,Path.Combine(root,"source.iso"),"unused",files,files.Sum(f=>f.Length));
         good=good with{Size=16_000_000_000}; // This deliberately incomplete fixture tests pre-erase tamper detection, not large-drive boot planning.
@@ -82,7 +98,7 @@ static class UsbChecks
             """);
         check(true,"USB formatting parameters exist on the real Windows storage commands before storage is mocked");
         var header="""
-            function Get-Disk { [pscustomobject]@{Number=99;BusType=7;IsBoot=$false;IsSystem=$false;IsOffline=$false;IsReadOnly=$false;UniqueId='usb-unique';SerialNumber='WRONG';Path='fixture';Size=68719476736;LogicalSectorSize=512} }
+            function Get-Disk { [pscustomobject]@{Number=99;BusType=7;IsBoot=$false;IsSystem=$false;IsOffline=$false;IsReadOnly=$false;UniqueId='usb-unique';SerialNumber='WRONG';Path='fixture';Size=68719476736;LogicalSectorSize=512;PartitionStyle='MBR'} }
             function Clear-Disk { throw 'A destructive command must not run' }
             """;
         try{await ps.PowerShell(header+script);throw new Exception("Expected guarded script rejection");}catch(IOException ex){check(ex.Message.Contains("identity or safety state changed")&&!ex.Message.Contains("A destructive command must not run"),"native USB erase script rechecks identity before any destructive command");}
@@ -104,7 +120,7 @@ static class UsbChecks
             function Get-CimInstance { [CmdletBinding()]param([string]$ClassName) @() }
             function Clear-Disk {
               [CmdletBinding(SupportsShouldProcess=$true)]param([Parameter(ValueFromPipeline=$true)]$InputObject,[switch]$RemoveData,[switch]$RemoveOEM)
-              process { }
+              process {if($script:style -eq 'RAW'){throw 'StorageWMI 41000: The disk has not been initialized.'}}
             }
             function Initialize-Disk {
               [CmdletBinding()]param([Parameter(ValueFromPipeline=$true)]$InputObject,[string]$PartitionStyle)
@@ -137,6 +153,9 @@ static class UsbChecks
             check(state.GetProperty("style").GetString()=="MBR"&&state.GetProperty("initialized").GetInt32()==(style=="RAW"?1:0)&&state.GetProperty("created").GetInt32()==1&&state.GetProperty("formatted").GetInt32()==1&&state.GetProperty("volume").GetProperty("Root").GetString()==@"\\?\Volume{12345678-1234-1234-1234-123456789abc}\",
                 "USB formatting produces active MBR/FAT32 from "+style+" (storage commands mocked)");
         }
+        var inconsistent=simulation.Replace("__STYLE__","RAW")+"\nfunction Get-Partition { [pscustomobject]@{DiskNumber=99;IsBoot=$false;IsSystem=$false;DriveLetter=''} }\n";
+        try{await ps.PowerShell(inconsistent+script);throw new Exception("Expected refusal of conflicting RAW partition state");}
+        catch(IOException ex){check(ex.Message.Contains("partitions on an uninitialized USB"),"RAW USB with unexpected partitions stops before initialization");}
         var dual=BootableDrive.FormatScript(good,771L<<20,"TLOS26H2",true);
         var dualFixture=simulation.Replace("__STYLE__","MBR")+"""
 

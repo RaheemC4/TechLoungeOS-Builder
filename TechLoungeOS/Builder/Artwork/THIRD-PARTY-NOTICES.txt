@@ -1,13 +1,19 @@
 THIRD-PARTY NOTICES
 ===================
 
-Builder includes small offline identification logos for the seven recommended apps.
-Discord, Brave, Google Chrome, Steam and MSI Afterburner logos come from the
+Builder includes offline identification logos for 22 apps.
+Discord, Brave, Google Chrome, Steam, MSI Afterburner, Battle.net, EA App,
+Epic Games Launcher, GOG Galaxy, Microsoft Edge WebView2 Runtime, Firefox,
+OBS Studio, Opera GX, Rockstar Games Launcher, Ubisoft Connect, VLC and Vivaldi
+logos come from the
 hash-pinned package-icons catalog already used by this project (revision
 5ce78130bf1d802ce3460c376a5fc76a7379e362; see catalog.json for original hashes).
 Stremio's favicon is from https://www.stremio.com/website/favicon.ico, converted
 losslessly to PNG. ChatGPT's logo is the official OpenAI product logo supplied by
 Microsoft Store product 9PLM9XGG6VKS (publisher OpenAI), retrieved 28 October 2026.
+Amazon Games uses the Amazon Games site icon from
+https://d13pe3bn1jpqwf.cloudfront.net/statics/2026-12-11/images/apple-touch-icon.png
+SHA256 B98FD8ADCABA24D72F36740D6CB5BCBCBCE3BA3E89546F058D8BEF7209E370DC.
 These assets identify their respective applications and imply no endorsement.
 
 This repository redistributes software icons and logos that are the property of their

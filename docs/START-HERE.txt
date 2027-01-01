@@ -1,47 +1,28 @@
-TechLoungeOS Builder 0.1.46
+TechLoungeOS Builder 0.2.4 for Windows 11 x64
 
-Extract the whole package and open TechLoungeOS.Builder.exe. Keep its support
-folders beside it. The Builder needs Windows 11 x64, administrator permission
-and local NTFS working space. Required build components are prepared and verified
-automatically inside the app. Keep the PC online for first-time preparation;
-there is no separate ADK installation or tool-path selection.
+Install Microsoft .NET 10 Desktop Runtime (x64) and WebView2 Runtime if needed.
+Download TechLoungeOS-Builder-Setup-x64.exe from the official 0.2.4 release.
+The installer is unsigned. Check it against SHA256SUMS.txt before opening it.
+Choose a new or empty local folder and select Install.
+Open Builder from Start. To remove it, use Settings > Apps > Installed apps.
 
-1. Windows image: download an x64 ISO directly from Microsoft, or browse for one
-   you already have. Choose your edition. Windows-version updates are here.
-2. Choose components, optional apps, wallpaper, region and keyboard.
-3. Finish: save an ISO, create a setup USB, or do both. Your imported image and
-   choices carry through automatically; you do not need to select the ISO again.
-4. Confirm the exact USB before erasing it. Back up the spare PC before installing.
+1. Open an existing Windows 11 ISO or download one from Microsoft.
+2. Choose an edition. Check this ISO for updates reviews the selected image.
+   Upgrade this PC is a separate action for the computer you are using.
+3. Review the built-in apps, additional software, wallpaper and regional settings.
+4. Select Save ISO for a file, Setup USB for a bootable drive, or USB + ISO for both.
+   Use a new filename to keep your original ISO. Check the drive before confirming.
+   Writing a USB erases every partition on it.
+5. Keep Builder open through the final verification. The main percentage covers
+   the whole build. The smaller percentage follows the current stage.
+6. When you boot the media, choose a username. A password and PC name are optional.
+   After the desktop appears, keep the PC on and online while setup finishes.
+   Open View activity if an app needs attention. Retry setup keeps completed steps.
 
-The original ISO is kept unless you explicitly select and confirm replacement.
-The app checks media size and working space. A 16 GB USB must have sufficient
-actual capacity; components are never removed automatically just to make it fit.
+Back up the target PC before installing. Review the UAC, Internet prompt and file
+sharing defaults in the technical guide. Windows and Office need your own licences.
+Builds need administrator approval, internet access and additional local NTFS space.
+Temporary work files are cleaned up after normal completion. Activity contains the
+diagnostics and any recovery instructions.
 
-USB-only creation writes prepared setup files directly, without exporting and
-extracting another ISO. Larger USBs have one visible NTFS setup drive using the
-remaining space, plus a small hidden FAT32 boot partition. Copying and checking
-show real byte progress; remaining time appears only when it can be estimated.
-
-WinPE lets you choose an initial local account and optional PC name/password.
-Automatic sign-in and later Hello enrolment are separate choices. Additional
-Windows users are created in Windows. Account/region answers supplied to the
-wizard are reused by Windows Setup.
-
-The desktop opens before Builder-owned long installers. Keep the PC online while
-selected apps finish quietly; use the setup window for progress, logs and retry.
-Boot Optimizer runs after the required apps and Office finish successfully.
-Microsoft 365 uses normal Microsoft deployment and your own account or licence.
-The supplied activation-bypass Standalone is not embedded or run by the Builder.
-
-Generated images apply the chosen desktop plus the included legacy-network, UAC
-and Internet-zone defaults. Automatic Recommended excludes Defender changes and
-Windows Update pauses. Security software can still block individual upstream
-Tweaks utilities; there are no blanket antivirus exceptions or guarantees.
-
-Check for updates in the top right checks the Builder app. Windows updates inside
-an ISO are separate. Only reviewed upgrade routes are supported; failed health or
-preservation checks stop export. Builder updates are downloaded from the separate
-TechLoungeOS-Builder GitHub releases and checked before installation.
-
-Read the repository's current compatibility and test results. A preview video
-shows the interface; it is not installation proof for every ISO or computer.
+Guide https://github.com/RaheemC4/TechLoungeOS-Builder/blob/main/TechLoungeOS/Studio/README.md

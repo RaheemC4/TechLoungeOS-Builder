@@ -27,16 +27,19 @@ static int genuinePe(void){
 }
 static int asciiLetter(wchar_t c){return (c>=L'A'&&c<=L'Z')||(c>=L'a'&&c<=L'z');}
 static int pcChar(wchar_t c){return asciiLetter(c)||(c>=L'0'&&c<=L'9')||c==L'-';}
+static const wchar_t previewReady[]=L"On installation media, Windows Setup opens next.";
 static const wchar_t *accountError(const wchar_t *user,wchar_t *pc,const wchar_t *password,const wchar_t *confirmation,int hello){
  size_t n=wcslen(user),length=wcslen(password);
- if(!n||n>20||iswspace(user[0])||iswspace(user[n-1])||user[n-1]==L'.')return L"Enter a username of 1–20 characters without leading or trailing spaces or a final full stop.";
+ if(!n)return L"Enter a username to continue.";
+ if(n>20)return L"Use 20 characters or fewer for your username.";
+ if(iswspace(user[0])||iswspace(user[n-1])||user[n-1]==L'.')return L"Remove spaces at either end of your username and any final full stop.";
  const wchar_t *reserved[]={L"Administrator",L"Guest",L"DefaultAccount",L"WDAGUtilityAccount",L"DefaultUser0",L"SYSTEM",L"LOCAL SERVICE",L"NETWORK SERVICE"};
  for(unsigned i=0;i<sizeof(reserved)/sizeof(*reserved);i++)if(!_wcsicmp(user,reserved[i]))return L"That username is reserved by Windows. Choose a different name.";
  for(size_t i=0;i<n;i++)if(user[i]<32||user[i]==127||wcschr(L"\"/\\[]:;|=,+*?<>",user[i])||(user[i]>=0xd800&&user[i]<=0xdfff))return L"The username contains punctuation or characters Windows cannot use for an account.";
  if(length>127)return L"The password must contain at most 127 characters.";
  for(size_t i=0;i<length;i++)if(password[i]<32||password[i]==127||(password[i]>=0xd800&&password[i]<=0xdfff))return L"The password contains unsupported characters.";
  if(wcscmp(password,confirmation))return L"The two passwords do not match.";
- if(hello&&!length)return L"To enrol a Windows Hello PIN later, enter an account password. Automatic sign-in can still be enabled.";
+ if(hello&&!length)return L"Enter a password or turn off Windows Hello to continue.";
  if(!*pc){size_t out=0;for(size_t i=0;i<n;i++)if(pcChar(user[i]))pc[out++]=user[i];pc[out]=0;
    while(out&&pc[out-1]==L'-')pc[--out]=0;
    size_t first=0;while(pc[first]==L'-')first++;if(first)memmove(pc,pc+first,(wcslen(pc+first)+1)*sizeof(wchar_t));
@@ -90,12 +93,14 @@ static int findMedia(wchar_t *image){
  for(int format=0;format<3;format++){swprintf(path,MAX_PATH,L"%lc:\\sources\\install.%ls",L'A'+i,formats[format]);DWORD attributes=GetFileAttributesW(path);if(attributes!=INVALID_FILE_ATTRIBUTES&&!(attributes&FILE_ATTRIBUTE_DIRECTORY)){wcscpy(image,path);matches++;}}}
  return matches==1;
 }
-static int startWindowsSetup(HWND hwnd,HWND *fields,int automatic,int hello){
+static int startWindowsSetup(HWND hwnd,HWND *fields,int automatic,int hello,const wchar_t **validation){
  wchar_t user[257]={0},pc[257]={0},password[257]={0},confirmation[257]={0};
  GetWindowTextW(fields[0],user,257);GetWindowTextW(fields[1],pc,257);GetWindowTextW(fields[2],password,257);GetWindowTextW(fields[3],confirmation,257);
  const wchar_t *error=accountError(user,pc,password,confirmation,hello);int ok=0;wchar_t *text=NULL,*escaped=NULL,*encoded=NULL,*autoEncoded=NULL;
+ *validation=error;
  if(error)goto done;
- if(!peMode||!genuinePe()){error=L"Installation is available only inside the Builder's booted WinPE environment.";goto done;}
+ if(!peMode){*validation=previewReady;goto done;}
+ if(!genuinePe()){error=L"Installation is available only inside the Builder's booted WinPE environment.";goto done;}
  wchar_t image[MAX_PATH],setup[MAX_PATH];if(!findMedia(image)){error=L"Connect exactly one copy of this Builder's installation media, then try again.";goto done;}
  if(!GetWindowsDirectoryW(setup,MAX_PATH)||swprintf(setup,MAX_PATH,L"X:\\sources\\setup.exe")<0||GetFileAttributesW(setup)==INVALID_FILE_ATTRIBUTES){error=L"This WinPE has no supported Windows Setup executable. Use its original setup tools.";goto done;}
  text=readTemplate(automatic?L"account-auto.xml":L"account-manual.xml");escaped=xmlText(user);encoded=encodedPassword(password,L"Password");autoEncoded=automatic?encodedPassword(password,L"Password"):NULL;
@@ -113,7 +118,7 @@ static int startWindowsSetup(HWND hwnd,HWND *fields,int automatic,int hello){
  if(!ok){DeleteFileW(answerPath);error=L"Windows Setup could not start. Your choices remain in the wizard so you can try again.";goto done;}
  CloseHandle(process.hThread);setupProcess=process.hProcess;SetWindowTextW(fields[2],L"");SetWindowTextW(fields[3],L"");
  done:SecureZeroMemory(password,sizeof(password));SecureZeroMemory(confirmation,sizeof(confirmation));eraseText(text);eraseText(escaped);eraseText(encoded);eraseText(autoEncoded);
- if(error)MessageBoxW(hwnd,error,L"Windows setup",MB_OK|MB_ICONINFORMATION);
+ if(error&&!*validation)MessageBoxW(hwnd,error,L"Windows setup",MB_OK|MB_ICONINFORMATION);
  return ok;
 }
 static int handoffChecks(void){

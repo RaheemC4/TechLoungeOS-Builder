@@ -105,15 +105,25 @@ public static class StoreXbox
               }
               if (!(Get-AppxPackage -Name $name | Where-Object Status -eq 'Ok')) { throw ('Package registration is missing or unhealthy for ' + $name) }
             }
-            foreach($name in @('GamingServices','GamingServicesNet')) {
-              for($wait=0;$wait -lt 15;$wait++) {
-                $service=Get-Service -Name $name -ErrorAction SilentlyContinue
-                if($service){break}
-                Start-Sleep -Seconds 2
-              }
-              if(!$service -or $service.StartType -eq 'Disabled'){throw ('Gaming service is missing or disabled after package registration: '+$name)}
-            }
             if (!(Test-Path "$payload\complete")) { throw 'Packages are registered, but machine service setup needs administrator recovery. Review the Store/Xbox status.txt and retry install.ps1 as administrator.' }
+          }
+        """;
+
+    // Windows can finish creating the services several minutes after the package
+    // registers. Let the remaining installers run before this final check.
+    public const string VerifyGamingServices = """
+          if(Test-Path -LiteralPath "$state\store-xbox.done"){
+            Invoke-Step 'gaming-services' {
+              for($wait=0;$wait -le 60;$wait++){
+                $missing=@(foreach($name in 'GamingServices','GamingServicesNet'){
+                  $service=Get-Service -Name $name -ErrorAction SilentlyContinue
+                  if(!$service -or $service.StartType -eq 'Disabled'){$name}
+                })
+                if(!$missing.Count){return}
+                if($wait -lt 60){Start-Sleep -Seconds 2}
+              }
+              throw ('Gaming service is missing or disabled after package registration: '+($missing -join ', '))
+            }
           }
         """;
 

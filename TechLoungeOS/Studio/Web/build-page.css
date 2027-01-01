@@ -1,0 +1,77 @@
+.hero{height:clamp(203px,27.6vh,290px);border-radius:19px;overflow:hidden;isolation:isolate;position:relative;display:flex;align-items:center;padding:clamp(24px,3vw,44px);background:radial-gradient(ellipse 46% 104% at 91% 5%,#9b505b57,transparent),linear-gradient(110deg,#211932 8%,#2b1d4c 62%,#201531);border:1px solid #46385e}
+.hero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#211932 0%,#211932f2 25%,#271c46a1 42%,transparent 61%)}
+.hero .scene{inset:auto;margin:0;height:104%;width:auto;position:absolute;top:-2%;right:calc(25% - clamp(236px,32.2vh,336px));mask-image:linear-gradient(90deg,transparent,#000 24%);z-index:-2;pointer-events:none}
+.hero h2{font-size:clamp(29px,2.8vw,44px);letter-spacing:-.055em;margin:0 0 5px}
+.hero p{font-size:15px;color:#d3c6ec}.hero .tools{margin-top:clamp(18px,2.8vh,26px)}
+.hero .tools button:not(.ice){color:#f4ecff;background:#312748c4;border:1px solid #6d588e}.hero .tools button:hover:not(.ice){background:#4a3567}
+.eyebrow{display:flex;align-items:center;gap:8px;color:#d9c3ff;font-weight:600;font-size:14px;margin-bottom:11px}.eyebrow .ico{width:17px;height:17px}
+.hero .top,.hero .middle,.hero .bottom{animation:float 6.8s ease-in-out infinite}.hero .middle{animation-delay:-1s;animation-duration:8s}.hero .bottom{animation:none}.hero .spark,.hero .glint{animation:shining 4s ease-in-out infinite alternate}
+.pulse{stroke-dasharray:26 780;animation:route 6.5s linear infinite}
+@keyframes float{0%,100%{transform:translateY(1px)}50%{transform:translateY(-7px)}}
+@keyframes shining{0%{opacity:.37}100%{opacity:1}}
+@keyframes route{from{stroke-dashoffset:806}to{stroke-dashoffset:0}}
+.building .top{animation:assemble 3s ease-in-out infinite alternate}.building .middle{animation:assemble 3s ease-in-out infinite alternate;animation-delay:-.6s}
+@keyframes assemble{from{transform:translateY(-8px)}to{transform:translateY(16px)}}
+.finished .top{animation:settle .72s var(--ease) forwards}.finished .middle{animation:settle .72s var(--ease) forwards;--landing:22px}
+@keyframes settle{from{transform:translateY(0)}to{transform:translateY(var(--landing,44px))}}
+body[data-job] #steps,body[data-job] #media,body[data-job] .topline>button:not([data-do=history]),body[data-job] .sep{display:none}
+body[data-job] #work,body[data-job] footer{display:block;max-width:1120px}
+body[data-job] #work{max-height:none;padding-top:clamp(16px,2.6vh,32px);overflow:auto;align-self:start}
+body[data-job] #scroll{padding:0;margin:0;overflow:visible}
+body[data-job] #title{font-size:clamp(24px,2.1vw,32px);margin-bottom:clamp(16px,2.6vh,32px)}
+body[data-job] #page .hero h2{font-size:clamp(29px,2.8vw,44px)}
+body[data-job] footer{display:flex}
+body[data-job] .phase.done{color:var(--text)}
+body[data-job] .phase span{color:var(--soft)}
+body[data-job] .phase.busy{background:linear-gradient(105deg,#423563,#2f2a43);color:#efeaff}
+body[data-job] .phase.busy span,body[data-job] .number,body[data-job] .phase.done .ico,body[data-job] .row>.ico{color:#d6beff}
+body[data-job] .line{background:#393448}
+body[data-job] .line>div{background:linear-gradient(90deg,#8251f3,#ad80ff 55%,#ebc6ff)}
+body[data-job] #page{gap:clamp(20px,3vh,32px)}
+body[data-job] .phase{padding-block:clamp(10px,1.42vh,16px)}
+body[data-job] .progressBox{padding:20px 23px}
+body[data-job] .progressBox h2 small{display:inline;font:400 .8rem/1.4 Manrope,sans-serif;color:var(--soft);letter-spacing:0;margin-left:.4em}
+body[data-job] .progressBox .line>div{transform:scaleX(0)}
+body[data-job] #overallPct{font-size:clamp(1.7rem,2vw,2.15rem)}
+.stageRow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:1.2rem}
+.stageRow>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+#stageCount{font-size:.94rem;font-weight:600;color:#d6beff;font-variant-numeric:tabular-nums}
+#stageName{display:inline-block;font-size:1rem;font-weight:600}
+body[data-job] #pct{font-size:1.05rem;letter-spacing:-.025em;color:var(--text)}
+body[data-job] #stageBar{height:5px;margin-top:8px}
+body[data-job] #stageBar>div{background:#c9b5ff}
+body[data-job] .phase.done span{display:inline;font-variant-numeric:tabular-nums}
+@media(max-height:820px){.stageRow{margin-top:12px}body[data-job] #overallBar{margin-top:6px}}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){body[data-job] .progressBox .line>div{transition:none}}
+@media(forced-colors:active){body[data-job] .progressBox .line>div,body[data-job] #stageBar>div{background:Highlight;forced-color-adjust:none}}
+body[data-job] .heroText{max-width:55%;overflow-wrap:anywhere}
+body[data-job] .heroText p{font-size:15px}
+body[data-job] .hero .scene .top{mask-image:none;box-shadow:none}
+@media(max-height:915px){body[data-job] .hero{height:clamp(175px,25vh,214px)}body[data-job] .hero .scene{right:calc(25% - clamp(196px,28vh,239px))}body[data-job] .phase{padding-block:9px}body[data-job] .progressBox{padding-block:13px}}
+@media(max-width:760px){body[data-job] .hero{height:190px;padding:22px}body[data-job] .hero .scene{right:calc(22% - 210px)}body[data-job] .hero:after{background:linear-gradient(90deg,#211932 0%,#211932f5 33%,#211932af 47%,transparent 74%)}}
+@media(max-width:540px){body[data-job] .hero{padding:16px;height:163px}body[data-job] #page .hero h2{font-size:22px}body[data-job] .hero .scene{right:calc(20% - 176px)}body[data-job] .heroText p{font-size:13px}body[data-job] .eyebrow{font-size:12px}body[data-job] .heroText{max-width:62%}body[data-job] .phase{padding:13px 14px}}
+
+.buildClock{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;color:var(--soft);font-size:14px;margin-top:13px}
+.buildClock span:not([hidden]){display:inline-flex;align-items:center;gap:8px}
+.buildClock time{font-weight:600;font-variant-numeric:tabular-nums;color:var(--text)}
+.buildClock .ico{width:16px;height:16px;color:var(--blue)}
+@media(max-height:915px){.buildClock{margin-top:10px;font-size:13px}body[data-job] .progressBox{padding-bottom:10px}}
+@media(max-width:520px){.buildClock{font-size:12px;gap:8px}.buildClock span:not([hidden]){gap:5px}.buildClock .ico{display:none}}
+
+/* Use the same two columns for the animated build and its checklist. */
+@media(min-width:1400px) and (min-height:680px){
+ body[data-job] #work,body[data-job] footer{max-width:none}
+ body[data-job] #work{display:grid;align-content:center;padding-block:1.2rem}
+ body[data-job] #scroll{grid-column:1/-1}
+ body[data-job] #page{grid-template-columns:minmax(0,41fr) minmax(0,59fr);align-items:center;gap:3.65vw}
+ body[data-job] #page .hero{height:100%;min-height:clamp(320px,50vh,36rem);padding:1.85rem;align-items:flex-end}
+ body[data-job] .hero:after{background:linear-gradient(0deg,#211932 4%,transparent 52%)}
+ body[data-job] .hero .scene{height:64%;width:auto;top:2%;right:50%;transform:translateX(49%);mask-image:linear-gradient(#000 80%,transparent)}
+ body[data-job] .heroText{max-width:100%}
+ body[data-job] #page .hero h2{font-size:2rem}
+ body[data-job] .heroText p,body[data-job] .phase,body[data-job] footer small{font-size:.94rem}
+ body[data-job] .eyebrow,body[data-job] .phase span,body[data-job] .buildClock{font-size:.87rem}
+ body[data-job] .number{font-size:1.6rem}
+ body[data-job] #page .phase{padding:.82rem 1.22rem}
+ body[data-job] #page .progressBox{padding:1.2rem}
+}

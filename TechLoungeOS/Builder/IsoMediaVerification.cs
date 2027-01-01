@@ -3,29 +3,7 @@ namespace TechLoungeOS;
 // Verify the whole exported tree, including WIM bytes that a boot test may never read.
 internal static class IsoMediaVerification
 {
-    public record Entry(string RelativePath, long Length, string Sha256);
-
-    public static IReadOnlyList<Entry> Snapshot(string media, CancellationToken ct)
-    {
-        var result = new SortedDictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
-        void Visit(string folder)
-        {
-            ct.ThrowIfCancellationRequested();
-            Policy.RequireUnlinkedPath(folder);
-            foreach (var file in Directory.EnumerateFiles(folder))
-            {
-                ct.ThrowIfCancellationRequested();
-                Policy.RequireUnlinkedPath(file);
-                SourcePreservation.RequireImageFile(file, 0, long.MaxValue);
-                var relative = Path.GetRelativePath(media, file);
-                result.Add(relative, new(relative, new FileInfo(file).Length, BootableDrive.Hash(file,ct)));
-            }
-            foreach (var child in Directory.EnumerateDirectories(folder)) Visit(child);
-        }
-        Visit(media);
-        if (result.Count == 0) throw new IOException("Installation media has no files to verify.");
-        return result.Values.ToArray();
-    }
+    public static IReadOnlyList<MediaFile> Snapshot(string media,CancellationToken ct)=>BootableDrive.Scan(media,ct);
 
     public static async Task Verify(ICommandRunner run, string partial, string manifest, CancellationToken ct)
     {
@@ -69,11 +47,13 @@ internal static class IsoMediaVerification
         "$verificationRoot=" + Policy.Ps(root) + ";$verificationManifest=" + Policy.Ps(manifest) + ";\n" + TreeBody;
 
     private const string TreeBody = """
-        $expectedTree = Get-Content -LiteralPath $verificationManifest -Raw | ConvertFrom-Json
+        $expectedTree = [IO.File]::ReadAllText($verificationManifest,[Text.Encoding]::UTF8) | ConvertFrom-Json
         $expectedFiles = New-Object 'Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
+        $expectedBytes = 0L
         foreach ($entry in @($expectedTree)) {
-            if (!$entry.RelativePath -or [IO.Path]::IsPathRooted($entry.RelativePath) -or $entry.RelativePath.Contains(':') -or @($entry.RelativePath.Split('\') | Where-Object {$_ -eq '..' -or $_ -eq '.'}).Count -or $entry.Sha256 -notmatch '\A[0-9A-Fa-f]{64}\z' -or $entry.Length -lt 0) { throw 'Invalid export verification manifest.' }
+            if (!$entry.RelativePath -or [IO.Path]::IsPathRooted($entry.RelativePath) -or $entry.RelativePath.Contains(':') -or $entry.RelativePath -match '(^|[\\/])\.{1,2}([\\/]|$)' -or $entry.Sha256 -notmatch '\A[0-9A-Fa-f]{64}\z' -or $entry.Length -lt 0) { throw 'Invalid export verification manifest.' }
             $expectedFiles.Add($entry.RelativePath,$entry)
+            $expectedBytes += [long]$entry.Length
         }
         if (!$expectedFiles.Count) { throw 'Empty export verification manifest.' }
         $basePath = [IO.Path]::GetFullPath($verificationRoot).TrimEnd('\') + '\'
@@ -81,30 +61,47 @@ internal static class IsoMediaVerification
         $pending.Push($basePath)
         $verifiedFiles = 0
         $verifiedBytes = [long]0
-        while ($pending.Count) {
-            $folder = $pending.Pop()
-            if ((Get-Item -LiteralPath $folder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked export directory refused.' }
-            foreach ($file in Get-ChildItem -LiteralPath $folder -Force) {
-                if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked export entry refused.' }
-                if ($file.PSIsContainer) { $pending.Push($file.FullName); continue }
-                $absolute = [IO.Path]::GetFullPath($file.FullName)
-                if (!$absolute.StartsWith($basePath,[StringComparison]::OrdinalIgnoreCase)) { throw 'Export entry leaves its mounted volume.' }
-                $relative = $absolute.Substring($basePath.Length)
-                if (!$expectedFiles.ContainsKey($relative)) { throw ('Unexpected exported file: ' + $relative) }
-                $expected = $expectedFiles[$relative]
-                if ($file.Length -ne $expected.Length) { throw ('Exported file failed its size/checksum verification: ' + $relative) }
-                # Buffer large image/installer reads without allocating a large
-                # buffer for every tiny setup file. Every byte still gets hashed.
-                $readBuffer=if($file.Length -ge 16MB){1048576}else{4096}
-                $hashStream=[IO.FileStream]::new($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read,$readBuffer,[IO.FileOptions]::SequentialScan)
-                try {$actualHash=(Get-FileHash -InputStream $hashStream -Algorithm SHA256).Hash} finally {$hashStream.Dispose()}
-                if ($actualHash -ne $expected.Sha256) { throw ('Exported file failed its size/checksum verification: ' + $relative) }
-                $verifiedFiles++
-                $verifiedBytes += $file.Length
-                $expectedFiles.Remove($relative) | Out-Null
+        # Reuse one buffer for all files. Report progress during the large WIM
+        # read and reserve completion until all file digests match.
+        $buffer = [byte[]]::new(1MB)
+        $lastPercent = 0
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try {
+            while ($pending.Count) {
+                $folder = $pending.Pop()
+                if ([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked export directory refused.' }
+                foreach ($file in [IO.DirectoryInfo]::new($folder).EnumerateFileSystemInfos()) {
+                    if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked export entry refused.' }
+                    if ($file -is [IO.DirectoryInfo]) { $pending.Push($file.FullName); continue }
+                    $absolute = [IO.Path]::GetFullPath($file.FullName)
+                    if (!$absolute.StartsWith($basePath,[StringComparison]::OrdinalIgnoreCase)) { throw 'Export entry leaves its mounted volume.' }
+                    $relative = $absolute.Substring($basePath.Length)
+                    if (!$expectedFiles.ContainsKey($relative)) { throw ('Unexpected exported file: ' + $relative) }
+                    $expected = $expectedFiles[$relative]
+                    if ($file.Length -ne $expected.Length) { throw ('Exported file failed its size/checksum verification: ' + $relative) }
+                    $hashStream=[IO.FileStream]::new($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read,1,[IO.FileOptions]::SequentialScan)
+                    try {
+                        $sha.Initialize()
+                        while (($count = $hashStream.Read($buffer,0,$buffer.Length)) -gt 0) {
+                            [void]$sha.TransformBlock($buffer,0,$count,$null,0)
+                            $value = [Math]::Floor(100.0*($verifiedBytes+$hashStream.Position)/$expectedBytes)
+                            if ($value -gt $lastPercent -and $value -lt 100) {
+                                "$value% complete"
+                                $lastPercent = $value
+                            }
+                        }
+                        [void]$sha.TransformFinalBlock($buffer,0,0)
+                        $actualHash = [BitConverter]::ToString($sha.Hash).Replace('-','')
+                    } finally { $hashStream.Dispose() }
+                    if ($actualHash -ne $expected.Sha256) { throw ('Exported file failed its size/checksum verification: ' + $relative) }
+                    $verifiedFiles++
+                    $verifiedBytes += $file.Length
+                    [void]$expectedFiles.Remove($relative)
+                }
             }
-        }
+        } finally { $sha.Dispose() }
         if ($expectedFiles.Count) { throw ('Exported ISO is missing ' + $expectedFiles.Count + ' source files.') }
+        "100% complete"
         'Full ISO readback verified ' + $verifiedFiles + ' files / ' + $verifiedBytes + ' bytes.'
         """;
 }

@@ -90,6 +90,20 @@ internal static class UsbActivityChecks
                 }
                 Render(content,Path.Combine(folder,size.Width==620?"usb-ready-minimum.png":"usb-ready.png"));
             }
+            Require(!((TextBlock)usb.FindName("UsbTweaksHint")).IsVisible,"Custom builds must not prompt for manual Tweaks installation.");
+            var direct=new BootDriveWindow("fixture.iso",null,null,false){ShowInTaskbar=false,ShowActivated=false,
+                WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000,Width=620,Height=520};
+            try
+            {
+                typeof(BootDriveWindow).GetField("prepared",flags)!.SetValue(direct,new PreparedUsb(folder,"fixture.iso","",
+                    [new MediaFile(@"TechLoungeTweaks\TechLoungeTweaks-Setup.exe",1024,"")],1024));
+                direct.Show();direct.ShowSuccess("WINDOWS 11 · Kingston DataTraveler 3.0",TimeSpan.FromMinutes(3),false);Pump(250);
+                var hint=(TextBlock)direct.FindName("UsbTweaksHint");
+                var done=(Button)direct.FindName("SuccessDone");
+                Require(hint.IsVisible&&hint.TranslatePoint(new Point(0,hint.ActualHeight),direct).Y<done.TranslatePoint(new Point(),direct).Y,
+                    "Direct ISO copies explain manual Tweaks setup before the Done button.");
+                Render((FrameworkElement)direct.Content,Path.Combine(folder,"usb-direct-ready.png"));
+            }finally{direct.Close();}
             var face=new Typeface(((TextBlock)usb.FindName("SuccessHeading")).FontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);
             Require(face.TryGetGlyphTypeface(out var glyph)&&glyph.FontUri.ToString().Contains("Sora",StringComparison.OrdinalIgnoreCase),"USB completion uses the packaged Sora font rather than a system fallback");
         }

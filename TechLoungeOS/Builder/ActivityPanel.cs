@@ -41,7 +41,7 @@ public partial class MainWindow
     private void OpenDiagnosticLog(object sender,RoutedEventArgs e)
     {
         if(diagnosticWindow is not null){diagnosticWindow.Activate();return;}
-        var window=new Window{Owner=this,Title="Diagnostic log",Width=840,Height=520,MinWidth=500,MinHeight=320,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,FontFamily=FontFamily};
+        var window=new Window{Owner=this,ShowInTaskbar=false,Title="Diagnostic log",Width=840,Height=520,MinWidth=500,MinHeight=320,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Background,Foreground=Foreground,FontFamily=FontFamily};
         var root=new DockPanel{Margin=new Thickness(20)};window.Content=root;
         var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,12,0,0)};
         DockPanel.SetDock(actions,Dock.Bottom);root.Children.Add(actions);

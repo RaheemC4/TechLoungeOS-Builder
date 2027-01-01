@@ -24,6 +24,8 @@ static class QuietLaunchChecks
             "installer power request permits display sleep, restores prior thread state once and releases on failure without changing the host power plan");
         check(File.ReadAllText(Path.Combine(folder,"progress-interaction-checks.txt")).Contains("successful retry and duplicate-click protection passed"),
             "actual Framework message loop retains running work when hidden or closed, shows failure, retries once and closes after success with inert work only");
+        check(File.ReadAllText(Path.Combine(folder,"live-surface.txt")).Contains("99% to success only"),
+            "setup shows completed steps, keeps 100% for success, handles stale or corrupt status and supports viewing activity during work");
         var mount=Path.Combine(folder,"mount");
         Provisioning.Stage(mount,new BuildOptions("",1,"","","",[],[],false,false,null));
         var startup=Path.Combine(mount,@"Users\Default\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup");

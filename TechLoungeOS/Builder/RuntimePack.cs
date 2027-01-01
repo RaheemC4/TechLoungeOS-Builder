@@ -20,7 +20,7 @@ public static class RuntimePack
             foreach (var arch in new[] { "x86", "x64" }) yield return ($"Microsoft.DotNet.DesktopRuntime.{major}", arch);
     }
 
-    public static async Task Prepare(ICommandRunner run, string folder, bool includeNet8, CancellationToken ct)
+    public static async Task Prepare(ICommandRunner run, string folder, bool includeNet8, CancellationToken ct, Action? verified=null)
     {
         if (includeNet8 && !Net8Supported(DateOnly.FromDateTime(DateTime.UtcNow)))
             throw new IOException(".NET 8 is out of support. Deselect the optional .NET 8 compatibility runtime.");
@@ -42,6 +42,7 @@ public static class RuntimePack
             File.Move(files[0], dest);
             await VerifyMicrosoft(run, dest);
             installers.Add(new(id, arch, name, version, Hash(dest), Arguments(id)));
+            verified?.Invoke();
         }
         var dx = Path.Combine(folder, "directx.exe");
         await run.PowerShell($$"""
@@ -74,7 +75,8 @@ public static class RuntimePack
 
     public static string Hash(string path)
     {
-        using var stream = File.OpenRead(path);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            new FileInfo(path).Length >= 16 * 1024 * 1024 ? 1024 * 1024 : 4096, FileOptions.SequentialScan);
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
     }
 

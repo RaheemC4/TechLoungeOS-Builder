@@ -16,8 +16,9 @@ public partial class MainWindow
             foreach (var page in new FrameworkElement[] { SourcePage, ComponentsPage, AppsPage, PersonalisationPage, ExportPage })
             {
                 page.BeginAnimation(OpacityProperty, null);
-                if (page.RenderTransform is TranslateTransform offset) offset.BeginAnimation(TranslateTransform.YProperty, null);
+                if (page.RenderTransform is TranslateTransform offset) offset.BeginAnimation(TranslateTransform.XProperty, null);
             }
+            WindowsVersionCheck.BeginAnimation(OpacityProperty,null);UpdateWindowsImage.BeginAnimation(OpacityProperty,null);
             StepTitle.BeginAnimation(OpacityProperty, null); StepDescription.BeginAnimation(OpacityProperty, null);
             UpdateFeedback.BeginAnimation(OpacityProperty,null);PreviousUpdateFeedback.BeginAnimation(OpacityProperty,null);
             UpdateFeedback.Opacity=1;PreviousUpdateFeedback.Opacity=0;

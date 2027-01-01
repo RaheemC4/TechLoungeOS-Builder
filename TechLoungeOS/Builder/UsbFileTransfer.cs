@@ -5,8 +5,11 @@ namespace TechLoungeOS;
 
 public record UsbTransferProgress(bool Verifying,long CompletedBytes,long TotalBytes)
 {
+    internal TimeSpan? FinalChecks {get;init;}
     public double Percent=>TotalBytes<=0?0:Math.Clamp(100d*CompletedBytes/TotalBytes,0,100);
-    public string Caption=>$"{(Verifying?"Checked":"Copied")} {CompletedBytes/1_000_000_000d:0.00} of {TotalBytes/1_000_000_000d:0.00} GB · {Percent:0}%";
+    public string Caption=>TotalBytes>0 && CompletedBytes>=TotalBytes
+        ?Verifying?"Files checked. Finishing USB checks.":"Files copied. Starting verification."
+        :$"{(Verifying?"Checked":"Copied")} {CompletedBytes/1_000_000_000d:0.00} of {TotalBytes/1_000_000_000d:0.00} GB";
 }
 
 internal static class UsbFileTransfer
@@ -31,8 +34,10 @@ internal static class UsbFileTransfer
                 if(copied!=expectedBytes)throw new IOException("A prepared file changed while copying. Recreate the USB.");
             }
             finally{ArrayPool<byte>.Shared.Return(buffer);}
+            // Reuse the exclusive handle while we still own the destination.
+            File.SetAttributes(output.SafeFileHandle,FileAttributes.Normal);
+            File.SetLastWriteTimeUtc(output.SafeFileHandle,written);
         }
-        File.SetLastWriteTimeUtc(destination,written);
     }
     internal static string Hash(string file,CancellationToken ct,Action<long> progress)
     {

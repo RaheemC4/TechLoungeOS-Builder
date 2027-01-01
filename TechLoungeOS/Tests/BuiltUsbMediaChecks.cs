@@ -8,6 +8,17 @@ internal static class BuiltUsbMediaChecks
     internal static async Task Run(string root,Action<bool,string> check)
     {
         var disk=new UsbDisk(9999,"INERT","INERT","INERT","Inert USB",16_000_000_000,7,512,false,false,false,false,false,[]);
+        var reader=new InertRunner(disk);
+        var input=Path.Combine(root,"read source.iso");File.WriteAllText(input,"inert source");
+        var inspection=new BuildEngine(_=>{},_=>reader).InspectImage(input,"# delayed preview");
+        var copying=BuildEngine.CopyMedia(reader,input,Path.Combine(root,"output"),false,default);
+        check(reader.Scripts.Count==1 && !copying.IsCompleted,"A copy waits for the preview to release its ISO");
+        reader.Preview.SetResult("");
+        await Task.WhenAll(inspection,copying).WaitAsync(TimeSpan.FromSeconds(5));
+        check(reader.Scripts.Count==2 && reader.Scripts[1].Contains("robocopy.exe") &&
+            reader.Scripts.All(s=>s.Contains("-Access ReadOnly")&&s.Contains("Dismount-DiskImage -DevicePath $owned.DevicePath")),
+            "Preview and copy only release their own read-only source mounts (commands mocked)");
+
         string Create(string name)
         {
             var work=Path.Combine(root,name);var media=Path.Combine(work,"media");Directory.CreateDirectory(media);
@@ -24,6 +35,21 @@ internal static class BuiltUsbMediaChecks
         check(result.Iso is null&&result.IsoSha256 is null&&result.Workspace==workspace&&result.Files.Length==7&&result.Bytes==242&&
             runner.Scripts.All(s=>!s.Contains("Mount-DiskImage")&&!s.Contains("robocopy"))&&Directory.GetFiles(workspace,"*.iso").Length==0,
             "Direct USB preparation hashes the seven expected files in place without an ISO, copy or disk write (native tools mocked)");
+        using(var cancel=new CancellationTokenSource())
+        {
+            runner.AfterValidation=cancel.Cancel;var formatting=false;
+            try{await engine.Write(result,disk,"ERASE 9999",cancel.Token,onFormatting:()=>formatting=true);throw new Exception("Cancelled USB advanced");}
+            catch(OperationCanceledException){check(!formatting && runner.Scripts.All(s=>!s.Contains("Clear-Disk")),"Cancellation during final boot utility validation cannot start formatting");}
+            runner.AfterValidation=null;
+        }
+        var withoutImage=result.Files.Where(f=>!f.RelativePath.EndsWith("install.wim")).ToArray();
+        var split=new MediaFile(@"sources\install.swm",123,"");
+        BootableDrive.RequireSetupFiles([..withoutImage,split,split with{RelativePath=@"sources\install2.swm"}]);
+        foreach(var invalid in new MediaFile[][]{withoutImage,[..result.Files,split],[..withoutImage,split,split with{RelativePath=@"sources\install3.swm"}],[..withoutImage,split with{Length=0}]})
+        {
+            try{BootableDrive.RequireSetupFiles(invalid);throw new Exception("Incomplete or ambiguous installation set accepted");}
+            catch(IOException){check(true,"Missing, mixed, empty and non-contiguous images cannot reach format");}
+        }
         var calls=runner.Scripts.Count;
         var loaded=BootableDrive.LoadCheckpoint(Path.Combine(workspace,"prepared.json"));
         check(loaded.Files.SequenceEqual(result.Files)&&loaded.Bytes==242,"Prepared setup can be reopened without an ISO or Windows rebuild");
@@ -67,21 +93,34 @@ internal static class BuiltUsbMediaChecks
         try{await engine.PrepareBuiltMedia(unknown,disk,CancellationToken.None);throw new Exception("Unknown split accepted");}
         catch(IOException){check(File.ReadAllText(unknownPart)=="unrecognised part"&&!File.Exists(Path.Combine(unknown,"prepared.json")),"Unrecognised split parts are retained and rejected without a trusted recovery receipt");}
 
+        foreach(var moved in new[]{false,true})
         foreach(var changed in new[]{false,true})
         {
-            var recovery=Create("direct-recovery-"+changed);var image=Path.Combine(recovery,@"media\sources\install.wim");
+            var recovery=Create($"direct-recovery-{moved}-{changed}");var image=Path.Combine(recovery,@"media\sources\install.wim");
             File.WriteAllText(image,"owned recovery image");var expected=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("owned recovery image")));
             File.WriteAllText(Path.Combine(recovery,"usb-split-source.json"),JsonSerializer.Serialize(new{Bytes=20,Sha256=expected}));
-            var backup=Path.Combine(recovery,"usb-source.wim");File.Move(image,backup);var part=Path.Combine(recovery,@"media\sources\install.swm");File.WriteAllText(part,"incomplete owned split");
-            if(changed)File.WriteAllText(backup,"unexpected changed backup");
+            var backup=Path.Combine(recovery,"usb-source.wim");
+            if(moved)File.Move(image,backup);
+            var part=Path.Combine(recovery,@"media\sources\install.swm");File.WriteAllText(part,"incomplete owned split");
+            var original=moved ? backup : image;
+            if(changed)File.WriteAllText(original,"unexpected changed source");
+            bool locked=false;
+            if(!moved&&!changed)runner.AfterValidation=()=>{
+                try { using var writer=File.Open(image,FileMode.Open,FileAccess.Write,FileShare.ReadWrite); }
+                catch(IOException ex) when((ex.HResult & 0xffff)==32){locked=true;}
+            };
             try
             {
                 var recovered=await engine.PrepareBuiltMedia(recovery,disk,CancellationToken.None);
+                if(!moved)check(locked,"recovery prevents a write between the checksum and USB preparation");
                 check(!changed&&File.ReadAllText(image)=="owned recovery image"&&!File.Exists(part)&&!File.Exists(backup)&&recovered.Files.Length==7,
                     "Interrupted split preparation restores only its checksum-matched source and removes owned partial parts");
             }
             catch(IOException) when(changed)
-            {check(File.ReadAllText(backup)=="unexpected changed backup"&&File.ReadAllText(part)=="incomplete owned split"&&!File.Exists(image),"A changed recovery source is retained without moving or deleting files");}
+            {check(File.ReadAllText(original)=="unexpected changed source"&&File.ReadAllText(part)=="incomplete owned split"&&File.Exists(image)!=moved,
+                "A changed recovery source is retained without moving or deleting files");}
+            finally{runner.AfterValidation=null;}
+            using var released=File.Open(changed ? original : image,FileMode.Open,FileAccess.Read,FileShare.None);
         }
         using var cancelled=new CancellationTokenSource();cancelled.Cancel();var stopped=Create("direct-cancel");
         try{await engine.PrepareBuiltMedia(stopped,disk,cancelled.Token);throw new Exception("Cancelled preparation ran");}
@@ -89,13 +128,18 @@ internal static class BuiltUsbMediaChecks
     }
     private sealed class InertRunner(UsbDisk disk):ICommandRunner
     {
+        internal readonly TaskCompletionSource<string> Preview=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Action? AfterValidation;
         internal List<string> Scripts {get;}=[];
         public Task<string> PowerShell(string script,CancellationToken ct=default)
         {
             Scripts.Add(script);
+            if(script.Contains("# delayed preview"))return Preview.Task;
+            if(script.Contains("robocopy.exe"))return Task.FromResult("");
             if(script.Contains("Get-AuthenticodeSignature"))return Task.FromResult("");
+            if(script.Contains(".VersionInfo"))AfterValidation?.Invoke();
             if(script.Contains(".VersionInfo"))return Task.FromResult("{\"OriginalFilename\":\"bootsect.exe\",\"InternalName\":\"bootsect.exe\"}");
-            if(script.Contains("$items=@(Get-WindowsImage"))return Task.FromResult("[1]");
+            if(script.Contains("TlosWimMetadata"))return Task.FromResult("<WIM><IMAGE INDEX='1'><NAME>Windows 11</NAME><WINDOWS><ARCH>9</ARCH><VERSION><MAJOR>10</MAJOR><MINOR>0</MINOR><BUILD>26200</BUILD><SPBUILD>9457</SPBUILD></VERSION></WINDOWS></IMAGE></WIM>");
             if(script.Contains("$items=@(Get-Disk"))return Task.FromResult(JsonSerializer.Serialize(new[]{disk}));
             throw new Exception("Unexpected native operation in inert USB preparation");
         }

@@ -31,18 +31,38 @@ public static class ImageServicing
         return result.ToArray();
     }
 
-    public static async Task Run(ICommandRunner run, string mount, BuildOptions options, Action<string> log, CancellationToken ct, Func<string, IReadOnlyDictionary<string, string>>? serviceReader = null,WindowsImageUpdates.VerifiedHealthScan? verifiedInitialHealth=null)
+    internal static async Task Remove(ICommandRunner run,string mount,Component component,Package[] packages,CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if(!Policy.CanRemove(component))throw new InvalidOperationException("Unsupported component selection.");
+        if(component.Kind=="Feature")
+        {
+            await run.Dism("/Image:"+mount,"/Disable-Feature","/FeatureName:"+component.Name,"/NoRestart");
+            return;
+        }
+        foreach(var package in packages.Where(p=>p.DisplayName==component.Name))
+        {
+            ct.ThrowIfCancellationRequested();
+            if(!Regex.IsMatch(package.PackageName,@"\A[A-Za-z0-9_.~\-]+\z"))throw new InvalidDataException("Invalid package identity.");
+            await run.Dism("/Image:"+mount,"/Remove-ProvisionedAppxPackage","/PackageName:"+package.PackageName);
+        }
+    }
+
+    public static async Task<Package[]> Run(ICommandRunner run,string mount,BuildOptions options,Action<string> log,CancellationToken ct,
+        Func<string,IReadOnlyDictionary<string,string>>? serviceReader=null,WindowsImageUpdates.VerifiedHealthScan? verifiedInitialHealth=null,
+        Func<Package[],CancellationToken,Task>? acquirePackages=null,IProgress<string>? progress=null)
     {
         ct.ThrowIfCancellationRequested();
         if (options.Remove.Any(c => !Policy.CanRemove(c)) || !Policy.ValidApps(options.Apps))
             throw new InvalidOperationException("Unsupported component or app selection.");
+        var accepted=verifiedInitialHealth?.Take(mount);
         Package[] packages;
         Feature[] features;
         try
         {
-            packages = Packages(await run.Dism("/Image:" + mount, "/Get-ProvisionedAppxPackages"));
+            packages = accepted?.Packages ?? Packages(await run.Dism("/Image:" + mount, "/Get-ProvisionedAppxPackages"));
             ct.ThrowIfCancellationRequested();
-            features = Features(await run.Dism("/Image:" + mount, "/Get-Features", "/Format:List"));
+            features = accepted?.Features ?? Features(await run.Dism("/Image:" + mount, "/Get-Features", "/Format:List"));
         }
         catch (IOException ex)
         {
@@ -53,7 +73,8 @@ public static class ImageServicing
         ct.ThrowIfCancellationRequested();
         // Only the same build's completed update pass hands off this full scan.
         // Component removals and the final post-provisioning scan still run below.
-        var healthBefore = verifiedInitialHealth?.Take(mount) ?? await run.Dism("/Image:" + mount, "/Cleanup-Image", "/ScanHealth");
+        progress?.Report("Checking the original Windows image");
+        var healthBefore=accepted?.Health ?? await run.Dism("/Image:" + mount, "/Cleanup-Image", "/ScanHealth");
         if(verifiedInitialHealth is not null)log("Reusing the full health scan just completed by this image's verified update transaction.");
         File.WriteAllText(Path.Combine(options.Workspace, "health-before.txt"), healthBefore);
         ct.ThrowIfCancellationRequested();
@@ -77,16 +98,7 @@ public static class ImageServicing
                 log("Already absent or disabled: " + component.Name);
                 continue;
             }
-            if (component.Kind == "Appx")
-            {
-                var names = packages.Where(p => p.DisplayName == component.Name).Select(p => p.PackageName).ToArray();
-                foreach (var name in names)
-                {
-                    if (!Regex.IsMatch(name, @"^[A-Za-z0-9_.~\-]+$")) throw new InvalidDataException("Invalid package identity.");
-                    await run.Dism("/Image:" + mount, "/Remove-ProvisionedAppxPackage", "/PackageName:" + name);
-                }
-            }
-            else await run.Dism("/Image:" + mount, "/Disable-Feature", "/FeatureName:" + component.Name, "/NoRestart");
+            await Remove(run,mount,component,packages,ct);
         }
         ct.ThrowIfCancellationRequested();
         var afterPackages = Packages(await run.Dism("/Image:" + mount, "/Get-ProvisionedAppxPackages"));
@@ -105,15 +117,33 @@ public static class ImageServicing
         ct.ThrowIfCancellationRequested();
         Provisioning.Stage(mount, options);
         ct.ThrowIfCancellationRequested();
-        var health = await run.Dism("/Image:" + mount, "/Cleanup-Image", "/ScanHealth");
-        File.WriteAllText(Path.Combine(options.Workspace, "health-after.txt"), health);
+        async Task CheckHealth(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var health=await run.Dism("/Image:"+mount,"/Cleanup-Image","/ScanHealth");
+            File.WriteAllText(Path.Combine(options.Workspace,"health-after.txt"),health);
+            token.ThrowIfCancellationRequested();
+            if(RepairableHealth(health)!=inheritedRepairable)
+                throw new IOException("Component-store health changed from the source baseline. The image will not be committed.");
+        }
+        if(acquirePackages==null){
+            progress?.Report("Checking the customised Windows image");
+            await CheckHealth(ct);
+        }else{
+            // Only the scan touches the mount. The independent installer runner
+            // writes to store-xbox. Always join both before staging or discard.
+            progress?.Report("Checking Windows and getting Store apps");
+            await BuildDownloads.Prepare([
+                new("Windows health check",CheckHealth),
+                new("Store and Xbox packages",token=>acquirePackages(packages,token))
+            ],log,ct);
+        }
         ct.ThrowIfCancellationRequested();
-        if (RepairableHealth(health) != inheritedRepairable)
-            throw new IOException("Component-store health changed from the source baseline. The image will not be committed.");
         var servicesAfter = serviceReader?.Invoke(mount) ?? SourcePreservation.CaptureConfiguration(mount);
         File.WriteAllText(Path.Combine(options.Workspace, "services-after.json"), JsonSerializer.Serialize(servicesAfter));
         SourcePreservation.VerifyServices(servicesBefore, servicesAfter);
         ct.ThrowIfCancellationRequested();
+        return packages;
     }
 
     private static bool RepairableHealth(string output)

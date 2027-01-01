@@ -82,6 +82,18 @@ static class GraphicsChecks
         check(firstStart.IndexOf("Install-WinGetApp '7zip.7zip'",StringComparison.Ordinal)<firstStart.IndexOf("Invoke-Step 'nvidia-setup'",StringComparison.Ordinal)&&
             firstStart.IndexOf("Install-WinGetApp '7zip.7zip'",StringComparison.Ordinal)<firstStart.IndexOf("Invoke-Step 'amd-intel-graphics'",StringComparison.Ordinal),
             "both display-driver checks occur after selected app installation in the desktop-first flow");
+        var combined=Path.Combine(folder,"first-login.ps1");
+        File.WriteAllText(combined,Provisioning.Script([],false,false,office:true,nvidia:true,amdIntelGraphics:true),new System.Text.UTF8Encoding(true));
+        var steps=await run.PowerShell($$"""
+            $t=$null;$e=$null
+            $ast=[System.Management.Automation.Language.Parser]::ParseFile({{Policy.Ps(combined)}},[ref]$t,[ref]$e)
+            if($e.Count){throw ($e|Out-String)}
+            $names=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Invoke-Step'},$true) |
+              ForEach-Object {if($_.CommandElements.Count -ne 3){throw 'Setup steps ran together'}; $_.CommandElements[1].Value}
+            $names -join ','
+            """);
+        check(steps.Contains("office,nvidia-setup,amd-intel-graphics"),
+            "Office and both hardware checks are independent first-login commands in the generated script");
         foreach(var script in new[]{GraphicsSetup.Script,GraphicsQueue.Script(false),GraphicsQueue.Script(true),Provisioning.Script([],false,false,amdIntelGraphics:true)})
             await run.PowerShell("$t=$null;$e=$null;[void][System.Management.Automation.Language.Parser]::ParseInput("+Policy.Ps(script)+",[ref]$t,[ref]$e);if($e.Count){throw ($e|Out-String)}");
         check(true,"AMD/Intel worker, both hardware-gated queues and first-login code parse under Windows PowerShell 5.1");

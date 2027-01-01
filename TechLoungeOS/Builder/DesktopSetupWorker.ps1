@@ -1,6 +1,6 @@
 param([switch]$Library)
 $ErrorActionPreference='Stop'
-$env:PSModulePath=(Join-Path $PSHOME 'Modules')+';'+$env:PSModulePath
+if(!$Library){$env:PSModulePath=(Join-Path $PSHOME 'Modules')+';'+$env:PSModulePath}
 
 function Test-DesktopSetupRelative([string]$Path) {
  if(!$Path -or $Path.Length -gt 220 -or $Path -match '[\p{Cc}:/\*?"<>|]'){return $false}
@@ -26,7 +26,24 @@ function Assert-DesktopSetupUnlinked([string]$Path) {
  }
 }
 
+function Invoke-DesktopFileRead([scriptblock]$Operation) {
+ # Windows may still have a newly staged file open. Retry only sharing or
+ # byte-range lock conflicts. Never retry an installer or a failed checksum.
+ for($delay=250;;$delay*=2){
+  try { return (& $Operation) }
+  catch {
+   $reason=$_.Exception.GetBaseException()
+   if($delay -gt 2000 -or $reason -isnot [IO.IOException] -or ($reason.HResult -band 65535) -notin @(32,33)){throw}
+   Start-Sleep -Milliseconds $delay
+  }
+ }
+}
+
 function Copy-DesktopSetupInput($Item,[string]$SourceRoot,[string]$CacheRoot) {
+ Invoke-DesktopFileRead {Copy-VerifiedDesktopFile $Item $SourceRoot $CacheRoot}
+}
+
+function Copy-VerifiedDesktopFile($Item,[string]$SourceRoot,[string]$CacheRoot) {
  if([long]$Item.Bytes -lt 0 -or [long]$Item.Bytes -gt 4294967296 -or [string]$Item.Sha256 -notmatch '\A[a-fA-F0-9]{64}\z'){throw 'Unsafe desktop setup file metadata'}
  $source=Get-DesktopSetupPath $SourceRoot ([string]$Item.Path)
  $target=Get-DesktopSetupPath $CacheRoot ([string]$Item.Destination)
@@ -37,18 +54,18 @@ function Copy-DesktopSetupInput($Item,[string]$SourceRoot,[string]$CacheRoot) {
  $temporary=$target+'.'+[Guid]::NewGuid().ToString('N')+'.partial'
  Assert-DesktopSetupUnlinked $temporary
  try {
- $input=[IO.FileStream]::new($source,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ $input=[IO.FileStream]::new($source,'Open','Read','Read',1MB,'SequentialScan')
  try {
   if($input.Length -ne [long]$Item.Bytes){throw 'Desktop setup input length changed'}
   # The same handle denies writers/deletion until copying has finished.
-  $output=[IO.FileStream]::new($temporary,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+  $output=[IO.FileStream]::new($temporary,'CreateNew','ReadWrite','None',1MB,'SequentialScan')
   try {
    # Hash while copying to the protected cache rather than reading the source twice.
    # Publish the executable cache name only after both checks have succeeded.
    $sha=[Security.Cryptography.SHA256]::Create()
    try {
     $hashing=[Security.Cryptography.CryptoStream]::new($output,$sha,[Security.Cryptography.CryptoStreamMode]::Write,$true)
-    try{$input.CopyTo($hashing);$hashing.FlushFinalBlock();$actual=([BitConverter]::ToString($sha.Hash)).Replace('-','')}finally{$hashing.Dispose()}
+    try{$input.CopyTo($hashing,1MB);$hashing.FlushFinalBlock();$actual=([BitConverter]::ToString($sha.Hash)).Replace('-','')}finally{$hashing.Dispose()}
     if($actual -ine [string]$Item.Sha256){throw 'Desktop setup input checksum changed'}
    }finally{$sha.Dispose()}
    $output.Flush($true);$output.Position=0
@@ -62,6 +79,38 @@ function Copy-DesktopSetupInput($Item,[string]$SourceRoot,[string]$CacheRoot) {
 }
 
 # Unit checks may load the file-copy boundary without registering/running tasks.
+# One in-process reader can fill the protected cache while the first
+# installer runs. It cannot start an installer, publish a receipt or change
+# the manifest. The Office pass still checks every cached file against it.
+function Test-OfficeReadAhead([int]$Processors,[long]$FreeMB,[long]$CommitMB,[long]$DiskBytes,[long]$PendingBytes) {
+ return ($Processors -ge 4 -and $FreeMB -ge 384 -and $CommitMB -ge 512 -and
+         $PendingBytes -ge 8MB -and $DiskBytes -ge ($PendingBytes+8GB))
+}
+
+function Start-OfficeReadAhead($Files,[string]$Source,[string]$Cache) {
+ $reader=[PowerShell]::Create()
+ try {
+  $job={
+   param($Worker,$Files,$Source,$Cache)
+   . $Worker -Library
+   foreach($file in $Files){
+    if($file.Root -cne 'Windows' -or $file.Destination -notlike 'Office\*' -or [long]$file.Bytes -lt 8MB){continue}
+    if(Test-Path -LiteralPath (Get-DesktopSetupPath $Cache $file.Destination)){continue}
+    Copy-DesktopSetupInput $file $Source $Cache
+   }
+  }
+  [void]$reader.AddScript($job.ToString()).AddArgument($PSCommandPath).AddArgument($Files).AddArgument($Source).AddArgument($Cache)
+  return @{Reader=$reader;Handle=$reader.BeginInvoke()}
+ }catch{$reader.Dispose();throw}
+}
+
+function Close-OfficeReadAhead($Work) {
+ if(!$Work){return}
+ try{[void]$Work.Reader.EndInvoke($Work.Handle)}
+ catch{Write-Verbose 'The Office step will prepare any remaining files.'}
+ finally{$Work.Reader.Dispose()}
+}
+
 if($Library){return}
 if([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne 'S-1-5-18'){throw 'Desktop setup requires its fixed SYSTEM task'}
 $root=[IO.Path]::GetFullPath($PSScriptRoot)
@@ -78,6 +127,7 @@ function Write-DesktopSetupStatus([string]$Phase,[string]$Step,[string]$Message)
 $gate=[IO.File]::Open((Join-Path $root 'install.lock'),'OpenOrCreate','ReadWrite','None')
 $script:done=0;$script:total=0;$current=''
 $deferOffice=!(Test-Path -LiteralPath (Join-Path $root 'core-ready'))
+$readAhead=$null
 $stageStarted=[DateTime]::UtcNow
 try {
  if(Test-Path -LiteralPath (Join-Path $root 'runtime-policy.ps1')){
@@ -121,6 +171,8 @@ try {
   $current=[string]$step.Id;$receipt=Join-Path $root ($current+'.done')
   if(Test-Path -LiteralPath $receipt){$script:done++;continue}
   if($current -ceq 'Office' -and $deferOffice){
+   Close-OfficeReadAhead $readAhead
+   $readAhead=$null
    [IO.File]::WriteAllText((Join-Path $root 'core-ready'),'Required components verified; Office is deferred until selected apps finish.')
    Write-DesktopSetupStatus 'queued' 'Office' 'Required components are ready. Selected apps install next, then Microsoft 365.'
    exit 0
@@ -131,15 +183,24 @@ try {
   New-Item -ItemType Directory -Path $cache -Force|Out-Null
   $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($cache))
   $reserve=if($current -ceq 'Office'){6442450944}else{2147483648}
-  if($drive.AvailableFreeSpace -lt (($step.Files|Measure-Object Bytes -Sum).Sum+$reserve)){throw 'Free more space on the Windows drive before retrying setup'}
   Write-DesktopSetupStatus 'preparing' $current 'Preparing and verifying installer files. You can keep using your desktop.'
   $cached=Test-Path -LiteralPath (Join-Path $cache 'cache-ready')
-  foreach($file in $step.Files){
+  # A retry only needs room for inputs that still have to be copied.
+  $needed=0L
+  $pending=foreach($file in $step.Files){
    $target=Get-DesktopSetupPath $cache ([string]$file.Destination)
    Assert-DesktopSetupUnlinked $target
    # Office writes its actual local source into this protected working configuration.
    if($cached -and $current -ceq 'Office' -and $file.Destination -ceq 'Configuration.xml' -and (Test-Path -LiteralPath $target)){continue}
-   if((Test-Path -LiteralPath $target) -and (Get-Item -LiteralPath $target).Length -eq [long]$file.Bytes -and (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ieq [string]$file.Sha256){continue}
+   if((Test-Path -LiteralPath $target) -and (Get-Item -LiteralPath $target).Length -eq [long]$file.Bytes){
+    $digest=Invoke-DesktopFileRead {(Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash}
+    if($digest -ieq [string]$file.Sha256){continue}
+   }
+   $needed+=[long]$file.Bytes
+   $file
+  }
+  if($drive.AvailableFreeSpace -lt ($needed+$reserve)){throw 'Free more space on the Windows drive before retrying setup'}
+  foreach($file in $pending){
    $sourceRoot=if($file.Root -ceq 'Windows'){$env:SystemRoot}else{$env:ProgramData}
    Copy-DesktopSetupInput $file $sourceRoot $cache
   }
@@ -152,6 +213,17 @@ try {
   try {
    try{[IO.File]::WriteAllText((Join-Path $root 'running.json'),(@{id=$current;pid=$installer.Id;startedUtc=$installer.StartTime.ToUniversalTime().ToString('o')}|ConvertTo-Json -Compress))}
    catch{if(!$installer.HasExited){throw}}
+   if($deferOffice -and $script:done -eq 0 -and $steps[-1].Id -ceq 'Office'){
+    try{
+     $files=$steps[-1].Files
+     $next=Get-DesktopSetupPath $root 'payloads\Office'
+     $memory=Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory,FreeVirtualMemory -OperationTimeoutSec 5
+     if(!(Test-Path -LiteralPath $next) -and
+        (Test-OfficeReadAhead ([Environment]::ProcessorCount) ([math]::Floor($memory.FreePhysicalMemory/1024)) ([math]::Floor($memory.FreeVirtualMemory/1024)) $drive.AvailableFreeSpace ($steps.Files|Measure-Object Bytes -Sum).Sum)){
+      $readAhead=Start-OfficeReadAhead $files $env:SystemRoot $next
+     }
+    }catch{Write-Verbose 'Office files will be prepared during the Office step.'}
+   }
   # Never terminate Windows servicing or a vendor installer to satisfy a timer.
   while(!$installer.WaitForExit(1000)){
    $elapsed=[TimeSpan]([DateTime]::UtcNow-$stageStarted)
@@ -183,4 +255,6 @@ try {
 }catch{
  Write-DesktopSetupStatus 'failed' $current $_.Exception.Message
  throw
-}finally{$gate.Dispose()}
+}finally{
+ try{Close-OfficeReadAhead $readAhead}finally{$gate.Dispose()}
+}

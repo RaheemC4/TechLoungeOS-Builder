@@ -8,6 +8,7 @@ public partial class BootDriveWindow : Window
     private CancellationTokenSource? operation;
     private readonly BootableDrive engine;
     private readonly string? sourceIso;
+    internal IsoStamp? ExpectedSource {get;init;}
     private readonly Func<string?,string[],long,CancellationToken,IProgress<string>,Task<UsbBuildResult>>? build;
     private UsbBuildResult? built;
     private PreparedUsb? prepared;
@@ -27,7 +28,8 @@ public partial class BootDriveWindow : Window
     private void UpdateClock()
     {
         if(timing is null)return;
-        ElapsedCaption.Text=WorkProgress.Caption(timing,DateTimeOffset.UtcNow);
+        ElapsedCaption.Text=WorkProgress.Caption(timing,WorkProgress.Now,
+            operation?.IsCancellationRequested==false && transfer is {Verifying:true,TotalBytes:>0} ? transfer.FinalChecks : null);
         ActivityPresentation.Caption(ElapsedCaption,true);
         if(transfer is { } current)
         {
@@ -42,11 +44,12 @@ public partial class BootDriveWindow : Window
         if(operation!=owner||failed||owner.IsCancellationRequested)return;
         if(transfer?.Verifying!=value.Verifying)
         {
+            timing?.Phase(WorkProgress.Now);
             TransferProgress.BeginAnimation(System.Windows.Controls.Primitives.RangeBase.ValueProperty,null);TransferProgress.Value=0;
             StatusMessage.Text=value.Verifying?"Verifying every file written to the USB drive.":"Creating the confirmed USB drive. Keep it connected until verification finishes.";
         }
         transfer=value;Progress.Visibility=Visibility.Collapsed;TransferProgress.Visibility=Visibility.Visible;
-        timing?.Observe(value.Percent.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+"% complete",DateTimeOffset.UtcNow);
+        timing?.Observe(value.Percent,WorkProgress.Now);
         UpdateClock();
     }
     private void Step(int value)
@@ -83,7 +86,11 @@ public partial class BootDriveWindow : Window
         InitializeComponent();sourceIso=iso;this.build=build;Source.Text=File.Exists(iso)?Path.GetFileName(iso):"Choose a Windows image on the main page.";Source.ToolTip=iso;
         saveDestination=saveTo;
         if(saveTo is not null){IsoSaveSummary.Text="ISO copy: "+saveTo;IsoSaveSummary.Visibility=Visibility.Visible;}
-        if(build is null)SourceHint.Text="Your completed ISO will be copied and verified on the USB drive.";
+        if(build is null)
+        {
+            SourceHint.Text="Windows stays unchanged. Builder downloads the latest Tweaks installer to a separate folder on the USB.";
+            SourceHint.TextWrapping=TextWrapping.Wrap;
+        }
 
         var area=SystemParameters.WorkArea;Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);MinWidth=Math.Min(MinWidth,Width);MinHeight=Math.Min(MinHeight,Height);
         engine=new(new ProcessRunner(Write),Write);ActivityItems.ItemsSource=activity;
@@ -96,14 +103,14 @@ public partial class BootDriveWindow : Window
     }
     private void Write(string message)
     {
-        timing?.Observe(message,DateTimeOffset.UtcNow);
+        timing?.Observe(message,WorkProgress.Now);
         lock(diagnosticGate){diagnostics.AppendLine(message);if(diagnostics.Length>250000)diagnostics.Remove(0,diagnostics.Length-200000);}
     }
     private void RecordMessage()
     {
         var entry=failed?new ActivityEntry(DateTimeOffset.Now,"USB was not created",StatusMessage.Text,"Needs attention","\uE7BA"):ActivityEntry.FromStatus(StatusMessage.Text,operation is not null);
         if(activity.FirstOrDefault()?.Detail==entry.Detail && activity[0].State==entry.State)return;
-        timing?.Phase(DateTimeOffset.UtcNow);
+        timing?.Phase(WorkProgress.Now);
         if(activity.FirstOrDefault() is {State:"Working"} active)activity[0]=active with{State=failed?"Needs attention":"Done"};
         activity.Insert(0,entry);while(activity.Count>30)activity.RemoveAt(activity.Count-1);
         if(operation is not null && entry.IsWorking)ResultHeading.Text=entry.Title;
@@ -127,8 +134,12 @@ public partial class BootDriveWindow : Window
         Write(error.ToString());Start.Content="Try again";
         if(showDialog)MessageBox.Show(this,Message.Text,"USB was not created",MessageBoxButton.OK,MessageBoxImage.Error);
     }
+    private bool refreshing;
     private async Task Refresh()
     {
+        if(refreshing||operation!=null||viewingCompleted)return;
+        refreshing=true;
+        Drives.ItemsSource=null;
         try
         {
             Start.IsEnabled=false;
@@ -139,12 +150,12 @@ public partial class BootDriveWindow : Window
             StatusMessage.Text=Drives.Items.Count==0?"No eligible USB drives. Connect a USB drive that does not contain Windows, the app or its working files.":"Select the USB drive you intend to erase.";
         }
         catch(Exception ex){ShowFailure(new IOException("Could not read your USB drives. Reconnect the drive and try again.",ex),false);}
-        finally{Start.IsEnabled=true;}
+        finally{refreshing=false;Start.IsEnabled=Drives.Items.Count>0;}
     }
     private async void RefreshClick(object sender,RoutedEventArgs e){if(operation==null)await Refresh();}
     private async void StartClick(object sender,RoutedEventArgs e)
     {
-        if(operation!=null)return;
+        if(operation!=null||refreshing)return;
         if(viewingCompleted)
         {
             viewingCompleted=false;OptionsPanel.Visibility=Visibility.Visible;Drives.SelectedIndex=-1;Start.Content="Create setup USB";
@@ -155,6 +166,7 @@ public partial class BootDriveWindow : Window
         string label;string? saveTo=null;
         try
         {
+            if(prepared==null)ExpectedSource?.Confirm(sourceIso!);
             label=BootableDrive.VolumeLabel(UsbLabel.Text);
             if(build is not null && saveDestination is not null){saveTo=Path.GetFullPath(saveDestination);_ = IsoOutput.StagingPath(saveTo);}
             foreach(var path in new[]{sourceIso,saveTo}.Where(p=>p is not null))
@@ -164,7 +176,7 @@ public partial class BootDriveWindow : Window
         if(saveTo is not null && File.Exists(saveTo) && (built is null || previousSave!=saveTo) && MessageBox.Show(this,"Replace this ISO after the customised image passes verification?\n\n"+saveTo,"Replace existing ISO",MessageBoxButton.OKCancel,MessageBoxImage.Warning)!=MessageBoxResult.OK)return;
         if(MessageBox.Show(this,"Erase and create a setup USB on this drive?\n\n"+disk.Label+"\n\nAll files and partitions on this USB will be deleted. The app will check the setup files first, then write automatically without asking again.","Confirm USB drive",MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
         transfer=null;TransferCaption.Visibility=Visibility.Collapsed;TransferProgress.Visibility=Visibility.Collapsed;
-        failed=false;ResultHeading.Text="Creating your setup USB";ResultBanner.SetResourceReference(Border.BorderBrushProperty,"Line");operation=new();timing=new(DateTimeOffset.UtcNow);currentStep=0;Step(1);clock.Start();ElapsedCaption.Visibility=Visibility.Visible;UpdateClock();OptionsPanel.Visibility=Visibility.Collapsed;Start.IsEnabled=false;Stop.IsEnabled=true;Drives.IsEnabled=false;CloseButton.IsEnabled=false;Progress.Visibility=Visibility.Visible;
+        failed=false;ResultHeading.Text="Creating your setup USB";ResultBanner.SetResourceReference(Border.BorderBrushProperty,"Line");operation=new();timing=new(WorkProgress.Now);currentStep=0;Step(1);clock.Start();ElapsedCaption.Visibility=Visibility.Visible;UpdateClock();OptionsPanel.Visibility=Visibility.Collapsed;Start.IsEnabled=false;Stop.IsEnabled=true;Drives.IsEnabled=false;CloseButton.IsEnabled=false;Progress.Visibility=Visibility.Visible;
         UsbLabel.IsEnabled=false;
         string? work=null;var writingStarted=false;var finished=false;
         try
@@ -176,6 +188,7 @@ public partial class BootDriveWindow : Window
                 previousSave=saveTo;prepared=null;
             }
             var iso=built?.Iso??sourceIso!;
+            if(prepared==null)ExpectedSource?.Confirm(iso);
             if(prepared is not null && disk.Volumes.Contains(Path.GetPathRoot(prepared.Workspace)![..1],StringComparer.OrdinalIgnoreCase))throw new IOException("The USB target contains the prepared setup files. Choose a different drive.");
             work=prepared?.Workspace??built?.MediaWorkspace??WorkspaceStorage.NewPath("usb",checked(new FileInfo(iso).Length*4+(4L<<30)),usbVolumes.Concat(disk.Volumes));
             Step(StepCount-1);StatusMessage.Text="Preparing and checking the media. The USB drive has not been erased.";
@@ -183,17 +196,23 @@ public partial class BootDriveWindow : Window
             operation.Token.ThrowIfCancellationRequested();
             Step(StepCount);StatusMessage.Text="Creating the confirmed USB drive. Keep it connected until verification finishes.";
             var writeOwner=operation;var writeProgress=new Progress<UsbTransferProgress>(value=>OnUsbTransfer(value,writeOwner));
-            writingStarted=true;await Task.Run(()=>engine.Write(prepared,disk,$"ERASE {disk.Number}",operation.Token,label,writeProgress));finished=true;
+            await Task.Run(()=>engine.Write(prepared,disk,$"ERASE {disk.Number}",operation.Token,label,writeProgress,()=>writingStarted=true));finished=true;
             ResultHeading.Text="Your USB is ready";StatusMessage.Text="Setup drive files verified. Restart this PC and select the USB from its boot menu, or safely eject it before moving it to another PC. Installation still depends on the PC's CPU, drivers and the source ISO.";
         }
         catch(OperationCanceledException){ResultHeading.Text="USB creation stopped";StatusMessage.Text=writingStarted?"The USB may be incomplete. Recreate it before installing Windows.":"Stopped safely. Your USB has not been changed.";Write("Cancelled. Recovery files: "+work);}
         catch(Exception ex){if(work is not null)Write("Recovery files: "+work);ShowFailure(ex,writingStarted);}
-        finally{clock.Stop();transfer=null;TransferCaption.Visibility=Visibility.Collapsed;TransferProgress.Visibility=Visibility.Collapsed;if(timing is not null)ElapsedCaption.Text=(finished?"Finished in ":"Elapsed ")+WorkProgress.Duration(timing.Elapsed(DateTimeOffset.UtcNow))+(finished?"":" · Stopped");OptionsPanel.Visibility=Visibility.Visible;operation.Dispose();operation=null;Start.IsEnabled=true;Stop.IsEnabled=false;Drives.IsEnabled=true;CloseButton.IsEnabled=true;Progress.Visibility=Visibility.Collapsed;UsbLabel.IsEnabled=true;}
-        if(finished)ShowSuccess(label+" · "+disk.FriendlyName,timing!.Elapsed(DateTimeOffset.UtcNow));
+        finally{clock.Stop();transfer=null;TransferCaption.Visibility=Visibility.Collapsed;TransferProgress.Visibility=Visibility.Collapsed;if(timing is not null)ElapsedCaption.Text=(finished?"Finished in ":"Elapsed ")+WorkProgress.Duration(timing.Elapsed(WorkProgress.Now))+(finished?"":" · Stopped");OptionsPanel.Visibility=Visibility.Visible;operation.Dispose();operation=null;Start.IsEnabled=true;Stop.IsEnabled=false;Drives.IsEnabled=true;CloseButton.IsEnabled=true;Progress.Visibility=Visibility.Collapsed;UsbLabel.IsEnabled=true;}
+        if(finished)ShowSuccess(label+" · "+disk.FriendlyName,timing!.Elapsed(WorkProgress.Now));
     }
+    private void RevealUsbExport(object sender,RoutedEventArgs e)=>IsoLocation.ShowInFolder(this,built?.Iso);
     internal void ShowSuccess(string drive,TimeSpan elapsed,bool notify=true)
     {
         Title="USB ready · TechLoungeOS Builder";SuccessDrive.Text=drive;SuccessTiming.Text="All files verified · Finished in "+WorkProgress.Duration(elapsed);
+        RevealUsbIso.Visibility=built?.Iso is {Length:>0}?Visibility.Visible:Visibility.Collapsed;
+        RevealUsbIso.ToolTip=built?.Iso;
+        UsbTweaksHint.Visibility=sourceIso!=null && build==null && built==null &&
+            prepared?.Files.Any(f=>f.RelativePath==@"TechLoungeTweaks\TechLoungeTweaks-Setup.exe")==true
+            ?Visibility.Visible:Visibility.Collapsed;
         foreach(FrameworkElement child in BootRoot.Children)child.Visibility=child==SuccessPanel?Visibility.Visible:Visibility.Collapsed;
         ActivityPresentation.Caption(SuccessPanel);if(IsActive)SuccessDone.Focus();
         if(notify)CompletionAttention.Notify(this);

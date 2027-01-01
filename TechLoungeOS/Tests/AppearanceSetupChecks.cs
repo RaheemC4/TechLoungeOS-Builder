@@ -28,6 +28,32 @@ static class AppearanceSetupChecks
         Wallpaper.Validate(image);
         check(new FileInfo(image).Length<2*1024*1024,"the approved clean lock-screen PNG is bundled within a two-MiB budget");
         var runner=new ProcessRunner(_=>{});
+        var helper=Path.Combine(Path.GetDirectoryName(image)!,"LockScreenBridge.exe");
+        var pixels=await runner.PowerShell($$"""
+            Add-Type -AssemblyName System.Drawing
+            $assembly=[Reflection.Assembly]::LoadFrom({{Policy.Ps(helper)}})
+            $compare=$assembly.GetType('LockScreenBridge').GetMethod('SameImage',[Reflection.BindingFlags]'Static,NonPublic')
+            $source=[IO.File]::OpenRead({{Policy.Ps(image)}})
+            $bitmap=[Drawing.Bitmap]::new({{Policy.Ps(image)}})
+            function Compare-Readback($picture){
+              $copy=[IO.MemoryStream]::new()
+              try{
+                $picture.Save($copy,[Drawing.Imaging.ImageFormat]::Png)
+                $copy.Position=0;$source.Position=0
+                $compare.Invoke($null,@($source,$copy))
+              }finally{$copy.Dispose()}
+            }
+            try{
+              $bitmap.SetResolution(144,144)
+              Compare-Readback $bitmap
+              $bitmap.SetPixel($bitmap.Width-1,$bitmap.Height-1,[Drawing.Color]::White)
+              Compare-Readback $bitmap
+              $small=[Drawing.Bitmap]::new(1,1)
+              try{Compare-Readback $small}finally{$small.Dispose()}
+            }finally{$bitmap.Dispose();$source.Dispose()}
+            """);
+        check(pixels.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries).SequenceEqual(new[]{"True","False","False"}),
+            "compiled lock-screen helper accepts re-encoded pixels but rejects a changed last pixel or different dimensions");
         var prefix=LockScreen.Functions+"\n$script:written=$null\nfunction Get-ItemProperty {}\n"+
             "function Write-TechLoungeLockScreenImage($Image){$script:written=$Image}\n"+
             "";

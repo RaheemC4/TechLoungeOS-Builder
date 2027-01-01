@@ -11,6 +11,9 @@ internal static class WindowsMigrationChecks
             new(rule.File,rule.Bytes,rule.Sha256)],new(rule.Id,"10.0.26200.9725"));
         WindowsImageUpdates.ValidatePlan(plan);
         var route=WindowsUpdateMigrations.Find(plan)??throw new Exception("Reviewed native migration route missing.");
+        Reject(()=>WindowsUpdateMigrations.RequireSource(route,"unused",new Dictionary<string,string>(),
+            new([@"Program Files\Windows Defender"],[])),
+            "renaming a stripped edition cannot start a known incompatible servicing operation");
         check(route.Transitions.Length==19,"the exact observed Microsoft package sequence resolves its bounded reviewed service transitions after camera correction");
         var standard=WindowsUpdateMigrations.Find(plan with{SourceVersion="10.0.26200.8037"})??throw new Exception("Measured standard migration route missing");
         check(standard.Transitions.Length==65 && standard.RequiredServices?.Length==2 && standard.Metadata?.Length==3 &&
@@ -83,6 +86,22 @@ internal static class WindowsMigrationChecks
         var fixture=Path.Combine(Path.GetTempPath(),"TLOS-migration-preferences-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(fixture);
         try
         {
+            var folder=Directory.CreateDirectory(Path.Combine(fixture,VerifiedCompactSource.Folder,"Offline")).FullName;
+            var scanner=Path.Combine(folder,"OfflineScannerShell.exe");
+            Reject(()=>VerifiedCompactSource.RequireScanner(fixture),"a missing scanner cannot match the tested update");
+            File.WriteAllBytes(scanner,new byte[634208]);
+            var compact=new Edition(1,"WINDOWS 11 IoT ENT - COMPACT","9",plan.SourceVersion,"IoTEnterprise");
+            using(var input=File.OpenRead(scanner))
+                check(await VerifiedCompactSource.Identify(compact,input,CancellationToken.None)==null,"a file with the wrong source size gets no COMPACT approval");
+            Reject(()=>VerifiedCompactSource.RequireScanner(fixture),"a scanner with the right name and size but different contents is rejected","differs from the version");
+            Reject(()=>WindowsUpdatePreservation.Verify(fixture,new([VerifiedCompactSource.Folder],[]),route),
+                "a reviewed route alone cannot permit a previously absent folder");
+            var extra=Path.Combine(folder,"extra.dat");
+            File.WriteAllText(extra,"inert fixture");
+            Reject(()=>VerifiedCompactSource.RequireScanner(fixture),"extra files in the offline folder block the migration","more than");
+            File.Delete(extra);
+            Directory.CreateDirectory(Path.Combine(fixture,VerifiedCompactSource.Folder,"extra"));
+            Reject(()=>VerifiedCompactSource.RequireScanner(fixture),"extra directories at the root block the migration","more than");
             var system=Path.Combine(fixture,"SYSTEM");var software=Path.Combine(fixture,"SOFTWARE");
             SettingsChecks.WriteValues(system,[(@"ControlSet001\Control\PriorityControl","Win32PrioritySeparation",4,BitConverter.GetBytes(38u))]);
             SettingsChecks.WriteValues(software,[(@"Microsoft\Windows\CurrentVersion\Internet Settings\Zones\3","1806",4,BitConverter.GetBytes(0u))]);
@@ -98,7 +117,11 @@ internal static class WindowsMigrationChecks
                 "resetting an existing Internet-zone preference cannot be hidden by a service migration exception");
         }
         finally{Directory.Delete(fixture,true);}
-        void Reject(Action action,string name){try{action();throw new Exception("Unsafe migration accepted: "+name);}catch(IOException){check(true,name);}}
+        void Reject(Action action,string name,string? reason=null)
+        {
+            try{action();throw new Exception("Unsafe migration accepted: "+name);}
+            catch(IOException error) when(reason==null || error.Message.Contains(reason,StringComparison.Ordinal)){check(true,name);}
+        }
     }
     private sealed class CameraCommands:ICommandRunner
     {

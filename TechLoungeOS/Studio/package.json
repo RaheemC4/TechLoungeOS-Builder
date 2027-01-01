@@ -1,0 +1,14 @@
+{
+  "name": "techloungeos-builder",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "boot-mark": "node boot-mark.mjs"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "lucide-static": "1.90.0",
+    "playwright-core": "1.66.0"
+  }
+}

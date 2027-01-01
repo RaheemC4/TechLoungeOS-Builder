@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -7,7 +8,12 @@ namespace TechLoungeOS;
 internal sealed class WorkProgress
 {
     private readonly object gate=new();
-    private DateTimeOffset started,lastSample;
+    // Use a steady clock even if Windows corrects the system time mid-build.
+    private static readonly DateTimeOffset origin=DateTimeOffset.UtcNow;
+    private static readonly Stopwatch clock=Stopwatch.StartNew();
+    internal static DateTimeOffset Now=>origin+clock.Elapsed;
+    private readonly DateTimeOffset started;
+    private DateTimeOffset lastSample;
     private double? firstPercent,lastPercent;
     private DateTimeOffset firstSample;
     internal WorkProgress(DateTimeOffset now){started=now;}
@@ -15,7 +21,12 @@ internal sealed class WorkProgress
     internal void Observe(string text,DateTimeOffset now)
     {
         var match=Regex.Match(text,@"(?:^|[\r\n])\s*(?:\[[=> \-]*)?(\d{1,3}(?:\.\d+)?)%\s*(?:complete|[= >\-]*\])",RegexOptions.IgnoreCase);
-        if(!match.Success||!double.TryParse(match.Groups[1].Value,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var percent)||percent<0||percent>100)return;
+        if(!match.Success||!double.TryParse(match.Groups[1].Value,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var percent))return;
+        Observe(percent,now);
+    }
+    internal void Observe(double percent,DateTimeOffset now)
+    {
+        if(!double.IsFinite(percent)||percent is <0 or >100)return;
         lock(gate)
         {
             if(lastPercent is double previous && percent<previous){firstPercent=null;}
@@ -28,7 +39,7 @@ internal sealed class WorkProgress
     {
         lock(gate)
         {
-            if(firstPercent is not double first||lastPercent is not double last||last<=first||last>=100||now-lastSample>TimeSpan.FromSeconds(30)||lastSample-firstSample<TimeSpan.FromSeconds(5))return null;
+            if(firstPercent is not double first||lastPercent is not double last||last<=first||last>=100||now<lastSample||now-lastSample>TimeSpan.FromSeconds(5)||lastSample-firstSample<TimeSpan.FromSeconds(5))return null;
             var seconds=(lastSample-firstSample).TotalSeconds/(last-first)*(100-last)-(now-lastSample).TotalSeconds;
             return seconds>0&&seconds<86400?TimeSpan.FromSeconds(seconds):null;
         }
@@ -41,10 +52,13 @@ internal sealed class WorkProgress
         _=>3
     };
     internal static string Duration(TimeSpan time)=>time.TotalHours>=1?((long)time.TotalHours).ToString(CultureInfo.InvariantCulture)+":"+time.ToString(@"mm\:ss"):time.ToString(@"mm\:ss");
-    internal static string Caption(WorkProgress progress,DateTimeOffset now)
+    // null means at least one later operation is unmeasured. Zero is only for the last read.
+    internal static string Caption(WorkProgress progress,DateTimeOffset now,TimeSpan? afterRead=null)
     {
-        var estimate=progress.Remaining(now);
-        return "Elapsed "+Duration(progress.Elapsed(now))+(estimate is { } remaining?" · About "+Duration(remaining)+" left for this part":"");
+        var elapsed="Elapsed "+Duration(progress.Elapsed(now));
+        if(afterRead is not { TotalSeconds: >=0 and <86400 } tail || progress.Remaining(now) is not { } read)return elapsed;
+        var seconds=(read+tail).TotalSeconds;
+        return seconds<1 ? elapsed : elapsed+" · About "+Duration(TimeSpan.FromSeconds(Math.Ceiling(seconds)))+" to finish";
     }
 }
 

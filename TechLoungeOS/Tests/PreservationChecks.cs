@@ -159,9 +159,18 @@ static class PreservationChecks
         var inputAttributes = File.GetAttributes(options.Iso);
         var readOnlyRunner = new FixtureRunner(readOnly.Workspace, afterDism: args =>
         {
-            if (args.Contains("/Commit") && args.Contains("/MountDir:" + Path.Combine(readOnly.Workspace,"mount"))) File.SetAttributes(Path.Combine(readOnly.Workspace, "media", "sources", "install.esd"), FileAttributes.ReadOnly);
+            var copy=Path.Combine(readOnly.Workspace,"media","sources","install.esd");
+            if(args.Contains("/Export-Image"))File.SetAttributes(copy,FileAttributes.ReadOnly);
+            if(args.Contains("/Mount-Image"))
+            {
+                check(!File.Exists(copy),"private multi-edition copy is released before mounting");
+                check(args.Contains("/CheckIntegrity"),"setup and installation image mounts still validate integrity");
+            }
         });
         await new BuildEngine(_=>{}, _=>readOnlyRunner, _=>new Dictionary<string,string>()).Build(readOnly, CancellationToken.None);
+        check(!readOnlyRunner.Commands.Single(c=>c.Contains("/Mount-Image") &&
+            c.Contains("/ImageFile:"+Path.Combine(readOnly.Workspace,"selected.wim"))).Contains("/Optimize"),
+            "the selected image is fully mounted before checking for linked directories");
         check(File.Exists(readOnly.Output) && File.GetAttributes(options.Iso) == inputAttributes,
             "read-only copied installation media can be replaced without changing the source ISO attributes");
         var changed = options with { Index = 2, Workspace = Path.Combine(root, "service-change"), Output = Path.Combine(root, "service-change.iso") };

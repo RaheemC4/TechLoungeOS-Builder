@@ -165,7 +165,7 @@ internal static class NativeFeatureUpgrade
             // A failed mount command may still leave a private mount requiring recovery.
             mounted=true;
             // Optimise initial directory population on the second mount; DISM's full health scan still reads the components.
-            await runner.Dism("/Mount-Image","/ImageFile:"+wim,"/Index:1","/MountDir:"+mount,"/Optimize","/CheckIntegrity");
+            await runner.Dism("/Mount-Image","/ImageFile:"+wim,"/Index:1","/MountDir:"+mount,"/CheckIntegrity");
             var source=WindowsImageUpdates.ReadVersion(mount);var editionId=WindowsImageUpdates.ReadEdition(mount);
             if(source!=Version.Parse(edition.Version))throw new IOException("Private image version differs from the original selected source.");
             WindowsImageUpdates.Plan plan;

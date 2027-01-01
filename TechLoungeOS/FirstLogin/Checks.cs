@@ -6,6 +6,8 @@ namespace TechLoungeOS.FirstLogin
 {
     internal static class Checks
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr w,IntPtr l);
         [STAThread]
         private static int Main(string[] args)
         {
@@ -14,6 +16,9 @@ namespace TechLoungeOS.FirstLogin
         }
         private static int Run(string[] args)
         {
+            if(args.Length<3 || args[2]!="--logical")SetupProgress.SetProcessDPIAware();
+            System.Windows.Forms.Application.EnableVisualStyles();
+            System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
             string root=args[0];Directory.CreateDirectory(root);
             var powerCalls=new System.Collections.Generic.List<uint>();
             var power=new InstallerActivity(flags=>{powerCalls.Add(flags);return 0x80000002;});
@@ -102,7 +107,7 @@ namespace TechLoungeOS.FirstLogin
             if(Environment.GetEnvironmentVariable("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER")!=stableRuntime || !File.Exists(Path.Combine(stableRuntime,"msedgewebview2.exe")))throw new Exception("Replacing the Tweaks app directory must retain its Builder-owned runtime.");
             using(var progress=new SetupProgress(root,delegate{return 0;},false))
             {
-                if(progress.Font.FontFamily.Name!="Sora")throw new Exception("Packaged regular setup font did not load.");
+                if(progress.Font.FontFamily.Name!="Manrope")throw new Exception("Packaged Manrope body font did not load.");
                 var title=FindControl(progress,"Finishing your setup");
                 var task=FindControl(progress,"Preparing your selected apps");
                 var hide=FindControl(progress,"Hide");
@@ -141,6 +146,7 @@ namespace TechLoungeOS.FirstLogin
             File.WriteAllText(Path.Combine(root,"progress-checks.txt"),"Packaged Sora faces (Regular and SemiBold), off-screen layout/render and atomic progress updates passed. No installer or live progress window started.");
             CheckProgressInteraction(root);
             CheckRestartCompletion(root);
+            CheckLiveSurface(root);
             File.WriteAllText(Path.Combine(root,"checks.txt"),"Hidden console, stdout/stderr, exit code, Unicode/quoting, duplicate launch, bounded wallpaper refresh, missing runtime and app-scoped environment passed.");return 0;
         }
 
@@ -184,11 +190,143 @@ namespace TechLoungeOS.FirstLogin
             System.Windows.Forms.Application.DoEvents();
         }
 
+        private static void Capture(SetupProgress form,string path)
+        {
+            var wait=Stopwatch.StartNew();
+            while(wait.ElapsedMilliseconds<380){System.Windows.Forms.Application.DoEvents();System.Threading.Thread.Sleep(10);}
+            using(var frame=new System.Drawing.Bitmap(form.Width,form.Height)){
+                form.DrawToBitmap(frame,form.ClientRectangle);
+                frame.Save(path+".png",System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+
+        // Only inert work runs here. Drive the same per-user receipts and JSON
+        // as the installer, including delayed status, final checks and retry.
+        private static void CheckLiveSurface(string root)
+        {
+            var folder=Path.Combine(root,"progress-session");
+            Directory.CreateDirectory(folder);
+            var plan=Path.Combine(folder,"plan.json");
+            var path=Path.Combine(folder,"progress.json");
+            File.WriteAllText(plan,"{\"steps\":[\"input-defaults\",\"desktop-background\",\"edge-browser\",\"office-install\",\"desktop-shortcuts\"]}");
+            foreach(var id in new[]{"input-defaults","desktop-background","edge-browser"})File.WriteAllText(Path.Combine(folder,id+".done"),"ok");
+            File.WriteAllText(path,"{\"phase\":\"failed\",\"message\":\"Earlier attempt\"}");
+            File.SetLastWriteTimeUtc(path,DateTime.UtcNow.AddHours(-1));
+            File.WriteAllText(Path.Combine(folder,"first-login.log"),"Desktop settings applied.\r\nMicrosoft Edge installed.\r\nInstalling Microsoft 365.");
+            int attempts=0;
+            using(var release=new System.Threading.ManualResetEvent(false))
+            using(var progress=new SetupProgress(folder,delegate {
+                if(System.Threading.Interlocked.Increment(ref attempts)==1){
+                    if(!release.WaitOne(15000))return 1;
+                    File.WriteAllText(path,"{\"phase\":\"failed\",\"message\":\"Office: The installation files couldn’t be read. Connect the drive and try again.\"}");
+                    return 1;
+                }
+                return 0;
+            },true,plan)){
+                try{
+                    progress.StartPosition=System.Windows.Forms.FormStartPosition.Manual;
+                    progress.Location=new System.Drawing.Point(-20000,-20000);progress.Opacity=0;progress.ShowInTaskbar=false;
+                    progress.Show();PumpUntil(delegate{return attempts==1 && FindControl(progress,"60%")!=null;});
+                    if(FindControl(progress,"Earlier attempt")!=null)throw new Exception("A retry displayed a previous error.");
+                    string time=DateTime.UtcNow.ToString("o");
+                    File.WriteAllText(path,"{\"step\":\"Office\",\"phase\":\"installing\",\"message\":\"Installing Microsoft 365 from its verified offline files.\",\"stepStartedUtc\":\""+time+"\"}");
+                    PumpUntil(delegate{return FindControl(progress,"Microsoft 365")!=null;});
+                    ProgressTrack bar=null;
+                    foreach(System.Windows.Forms.Control child in FindControl(progress,"Overall progress").Parent.Controls)
+                        if(child is ProgressTrack)bar=(ProgressTrack)child;
+                    if(bar==null || bar.Progress!=60 || bar.Animating || bar.AccessibleDescription!="3 of 5 steps complete, 60%")
+                        throw new Exception("Determinate progress did not settle or announce the number of completed steps.");
+                    Capture(progress,Path.Combine(root,"working"));
+                    SetupArt artwork=null;
+                    foreach(System.Windows.Forms.Control child in progress.Controls)
+                        if(child is SetupArt)artwork=(SetupArt)child;
+                    if(artwork==null || artwork.Animating!=(artwork.Visible && SetupProgress.Motion))
+                        throw new Exception("Artwork motion did not follow the display and animation settings.");
+                    progress.Hide();
+                    if(artwork.Animating)throw new Exception("Hidden setup artwork kept animating.");
+                    progress.Show();
+                    if(artwork.Animating!=(artwork.Visible && SetupProgress.Motion))
+                        throw new Exception("Returning to setup failed to resume the artwork.");
+                    var original=progress.Size;
+                    progress.Size=progress.MinimumSize;
+                    progress.PerformLayout();
+                    Capture(progress,Path.Combine(root,"working-small"));
+                    var task=FindControl(progress,"Microsoft 365");
+                    var heading=FindControl(progress,"Finishing your setup");
+                    if(heading.Bottom>bar.Parent.Top ||
+                        System.Windows.Forms.TextRenderer.MeasureText(task.Text,task.Font).Height>task.Height)
+                        throw new Exception("The setup heading or active task is clipped on a smaller screen.");
+                    foreach(System.Windows.Forms.Control sibling in task.Parent.Controls){
+                        if(!sibling.Text.StartsWith("This step "))continue;
+                        var size=System.Windows.Forms.TextRenderer.MeasureText(sibling.Text,sibling.Font);
+                        if(sibling.Left<task.Right || sibling.Height<size.Height || sibling.Width<size.Width)
+                            throw new Exception("The current step and timer overlap. Timer needs "+size+", given "+sibling.Bounds+" beside "+task.Bounds);
+                    }
+                    progress.Size=original;
+                    var activity=(System.Windows.Forms.Button)FindControl(progress,"View activity");
+                    activity.PerformClick();
+                    if(FindControl(progress,"Back to setup")==null || !progress.Visible || bar.Visible)throw new Exception("Activity replaced the running work.");
+                    Capture(progress,Path.Combine(root,"activity"));
+                    SetupActivity view=null;
+                    foreach(System.Windows.Forms.Control child in bar.Parent.Controls)
+                        if(child is SetupActivity)view=(SetupActivity)child;
+                    if(view==null || view.Maximum!=0 || view.Controls[0].Font.Name!="Sora" ||
+                        ((System.Windows.Forms.TextBox)view.Controls[0]).ScrollBars!=System.Windows.Forms.ScrollBars.None)
+                        throw new Exception("The short activity view has a scrollbar or the wrong font.");
+                    var history=new System.Text.StringBuilder();
+                    for(int i=1;i<=36;i++)history.AppendLine("Checked installation file "+i+".");
+                    history.AppendLine("A long file name wraps onto the next line and stays readable while the installer continues.");
+                    history.AppendLine("Verified all files for Microsoft 365.");
+                    File.WriteAllText(Path.Combine(folder,"first-login.log"),history.ToString());
+                    PumpUntil(delegate{return view.Maximum>0;});
+                    if(view.TopLine!=view.Maximum)throw new Exception("Activity did not follow the last wrapped line: "+view.TopLine+" of "+view.Maximum);
+                    var editor=(System.Windows.Forms.TextBox)view.Controls[0];
+                    if(editor.ForeColor!=progress.ForeColor ||
+                        editor.GetPositionFromCharIndex(editor.TextLength-1).Y+editor.Font.Height>editor.Height)
+                        throw new Exception("Low contrast or clipped activity text. "+editor.ForeColor+" / "+editor.Height);
+                    Capture(progress,Path.Combine(root,"activity-long"));
+                    view.ScrollTo(2);
+                    File.AppendAllText(Path.Combine(folder,"first-login.log"),"Windows settings applied.");
+                    PumpUntil(delegate{return view.Controls[0].Text.Contains("Windows settings applied.");});
+                    if(view.TopLine!=2)throw new Exception("Incoming activity moved the reader away from an earlier entry.");
+                    view.ScrollTo(0);
+                    if(view.TopLine!=0)throw new Exception("Activity could not return to the first entry.");
+                    // Send messages only to the invisible fixture, never the desktop.
+                    int rail=view.Width-(int)(8*SetupDrawing.Scale);
+                    SendMessage(view.Handle,0x201,(IntPtr)1,(IntPtr)((4<<16)|rail));
+                    SendMessage(view.Handle,0x200,(IntPtr)1,(IntPtr)((view.Height<<16)|rail));
+                    SendMessage(view.Handle,0x202,IntPtr.Zero,(IntPtr)((view.Height<<16)|rail));
+                    if(view.TopLine!=view.Maximum)throw new Exception("Scrollbar drag did not reach the end.");
+                    SendMessage(editor.Handle,0x20a,(IntPtr)(120<<16),IntPtr.Zero);
+                    if(System.Windows.Forms.SystemInformation.MouseWheelScrollLines!=0 && view.TopLine>=view.Maximum)
+                        throw new Exception("The mouse wheel did not scroll the activity text.");
+                    activity.PerformClick();
+                    File.WriteAllText(path,"{");
+                    File.WriteAllText(Path.Combine(folder,"office-install.done"),"ok");
+                    File.WriteAllText(Path.Combine(folder,"desktop-shortcuts.done"),"ok");
+                    PumpUntil(delegate{return bar.Progress==99;});
+                    Capture(progress,Path.Combine(root,"finishing"));
+                    release.Set();
+                    PumpUntil(delegate{return FindControl(progress,"Setup needs attention")!=null;});
+                    if(bar.Progress==100 || FindControl(progress,"Earlier attempt")!=null)throw new Exception("Failure exposed completion or stale status.");
+                    Capture(progress,Path.Combine(root,"attention"));
+                    ((System.Windows.Forms.Button)FindControl(progress,"Retry setup")).PerformClick();
+                    PumpUntil(delegate{return FindControl(progress,"Done")!=null;});
+                    if(bar.Progress!=100 || attempts!=2 || FindControl(progress,"You’re ready")==null)throw new Exception("Successful retry did not update completion.");
+                    Capture(progress,Path.Combine(root,"complete"));
+                    ((System.Windows.Forms.Button)FindControl(progress,"Done")).PerformClick();
+                }finally{release.Set();}
+            }
+            File.WriteAllText(Path.Combine(root,"live-surface.txt"),"Step count, 60% to 99% to success only, delayed/corrupt progress, idle suspension, activity and retry passed.");
+        }
+
         private static void CheckRestartCompletion(string root)
         {
             var folder=Path.Combine(root,"restart-completion");Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder,"progress.json"),"{\"phase\":\"restart-needed\",\"message\":\"A normal Windows restart is required.\"}");
-            using(var progress=new SetupProgress(folder,delegate{return 0;}))
+            using(var progress=new SetupProgress(folder,delegate{
+                File.WriteAllText(Path.Combine(folder,"progress.json"),"{\"phase\":\"restart-needed\",\"message\":\"A normal Windows restart is required.\"}");
+                return 0;
+            }))
             {
                 progress.StartPosition=System.Windows.Forms.FormStartPosition.Manual;
                 progress.Location=new System.Drawing.Point(-20000,-20000);progress.Opacity=0;progress.ShowInTaskbar=false;
@@ -197,12 +335,19 @@ namespace TechLoungeOS.FirstLogin
                 var restart=FindControl(progress,"Restart now") as System.Windows.Forms.Button;
                 var later=FindControl(progress,"Later") as System.Windows.Forms.Button;
                 if(restart==null||!restart.Visible||!restart.Enabled||later==null)throw new Exception("Completed setup did not expose Restart now and Later.");
-                progress.ClientSize=new System.Drawing.Size(460,410);progress.PerformLayout();System.Windows.Forms.Application.DoEvents();
+                progress.Size=progress.MinimumSize;progress.PerformLayout();System.Windows.Forms.Application.DoEvents();
+                Capture(progress,Path.Combine(root,"restart-small"));
                 foreach(var action in new[]{restart,later,FindControl(progress,"View activity") as System.Windows.Forms.Button}){
                     if(action==null)throw new Exception("A completion action is missing.");
                     var bounds=progress.RectangleToClient(action.RectangleToScreen(action.ClientRectangle));
-                    if(!progress.ClientRectangle.Contains(bounds)||!action.Parent.ClientRectangle.Contains(action.Bounds))throw new Exception("A completion action is clipped at the minimum window size.");
+                    var measured=System.Windows.Forms.TextRenderer.MeasureText(action.Text,action.Font);
+                    if(!progress.ClientRectangle.Contains(bounds)||!action.Parent.ClientRectangle.Contains(action.Bounds) ||
+                       measured.Width>action.Width || measured.Height>action.Height)
+                        throw new Exception("A completion action is clipped at the minimum window size. "+action.Text);
                 }
+                if(later.Right>restart.Left || FindControl(progress,"View activity").Right>later.Left ||
+                   FindControl(progress,"Restart to finish").Bottom>FindControl(progress,"Overall progress").Parent.Top)
+                    throw new Exception("Content overlaps at the minimum window size.");
                 // The former completion timer dismissed this window after eight seconds.
                 var waiting=System.Diagnostics.Stopwatch.StartNew();
                 while(waiting.Elapsed.TotalSeconds<9){System.Windows.Forms.Application.DoEvents();System.Threading.Thread.Sleep(20);}

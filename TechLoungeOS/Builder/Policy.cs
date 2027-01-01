@@ -14,7 +14,7 @@ public record BuildOptions(string Iso, int Index, string Workspace, string Outpu
     public bool UseCurrentTweaksInstaller { get; init; }
     public bool IncludeNvidiaSetup { get; init; } = true;
     public bool IncludeAmdIntelGraphics { get; init; } = true;
-    public bool Target16GbUsb { get; init; } = true;
+    // A standalone ISO has no USB capacity constraint.
     public long? UsbTargetBytes { get; init; }
     public bool IncludeRuntimePack { get; init; } = true;
     public bool IncludeEdge { get; init; } = true;
@@ -25,6 +25,7 @@ public record BuildOptions(string Iso, int Index, string Workspace, string Outpu
     public string? OfficeSource { get; init; }
     public string? WindowsUpdateFolder { get; init; }
     public bool UpdateWindows { get; init; }
+    public string? UpdateKey { get; init; }
 }
 
 public static class Policy

@@ -5,6 +5,22 @@ namespace TechLoungeOS;
 
 public static class Preflight
 {
+    internal static long WorkspaceBytes(long sourceBytes, BuildOptions options, bool moveDownloads=false)
+    {
+        checked
+        {
+            var bytes = sourceBytes * 3 + (10L << 30);
+            if (options.IncludeOffice) bytes += 20L << 30;
+            if (options.IncludeEdge) bytes += 1L << 30;
+            if (options.WindowsUpdateFolder != null)
+                bytes += WindowsImageUpdates.ReadPlan(options.WindowsUpdateFolder).Packages.Sum(p => p.Bytes) * 2;
+            // Desktop jobs move their own MSUs into the verification folder on
+            // the same volume. Use that for ranking only. Preflight budgets both copies.
+            if (options.UpdateWindows) bytes += WindowsImageUpdates.MaximumPlanBytes * (moveDownloads ? 1 : 2);
+            return bytes;
+        }
+    }
+
     public static void ValidatePackage()
     {
         WallpaperPresets.ValidateLibrary();
@@ -28,14 +44,12 @@ public static class Preflight
             throw new InvalidOperationException("Use local workspace and output drives. Mapped network drives are not supported.");
         var sourceBytes = new FileInfo(options.Iso).Length;
         // Estimate cannot predict unusually large/custom WIM expansion.
-        var workRequired = checked(sourceBytes * 3 + 10L * 1024 * 1024 * 1024);
+        var workRequired = WorkspaceBytes(sourceBytes, options);
         var outputRequired = checked(sourceBytes * 2 + 1024L * 1024 * 1024);
-        if (options.IncludeOffice) { workRequired += 20L << 30; outputRequired += 8L << 30; }
-        if (options.IncludeEdge) { workRequired += 1L << 30; outputRequired += 400L << 20; }
-        if (options.WindowsUpdateFolder != null)
-            workRequired += checked(WindowsImageUpdates.ReadPlan(options.WindowsUpdateFolder).Packages.Sum(p=>p.Bytes) * 2);
-        if (options.UpdateWindows) workRequired += 40L << 30;
-        if (options.ExportIso && workspace.Name.Equals(output.Name, StringComparison.OrdinalIgnoreCase)) workRequired += outputRequired;
+        if (options.IncludeOffice) outputRequired += 8L << 30;
+        if (options.IncludeEdge) outputRequired += 400L << 20;
+        if (options.ExportIso && workspace.Name.Equals(output.Name, StringComparison.OrdinalIgnoreCase))
+            workRequired = checked(workRequired + outputRequired);
         Policy.ValidateStorage(workspace.DriveFormat, workspace.AvailableFreeSpace, workRequired, true);
         if(options.ExportIso)Policy.ValidateStorage(output.DriveFormat, output.AvailableFreeSpace, outputRequired, false);
         ProbeParent(options.Workspace);

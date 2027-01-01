@@ -9,7 +9,8 @@ static class DefaultPolicyChecks
         var hive=Path.Combine(mount,@"Users\Default\NTUSER.DAT");
         const string downloads="{885a186e-a440-4ada-812b-db871b942259}";
         const string future="{11111111-2222-3333-4444-555555555555}";
-        const string view=@"\TopViews\{00000000-0000-0000-0000-000000000000}";
+        const string fileItemApis="{B372207C-0011-438F-9151-098B2E36B887}";
+        const string view=@"\TopViews\{82ba0782-5b7a-4569-b5d7-ec83085f08cc}";
         const string bags=@"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\1";
         byte[] Text(string value)=>System.Text.Encoding.Unicode.GetBytes(value+'\0');
         SettingsChecks.WriteValues(hive,[
@@ -18,7 +19,7 @@ static class DefaultPolicyChecks
             (bags+@"\Shell","GroupView",4,BitConverter.GetBytes(1u)),
             (bags+@"\Desktop","IconLayout",4,BitConverter.GetBytes(42u))]);
         var software=Path.Combine(mount,@"Windows\System32\config\SOFTWARE");
-        SettingsChecks.WriteValues(software,new[]{downloads,future}.SelectMany(id=>new[]{
+        SettingsChecks.WriteValues(software,new[]{downloads,future,fileItemApis}.SelectMany(id=>new[]{
             (FolderViewDefaults.MachinePath+"\\"+id+view,"GroupBy",1u,Text("System.DateModified")),
             (FolderViewDefaults.MachinePath+"\\"+id+view,"SortByList",1u,Text("prop:System.ItemNameDisplay")),
             (FolderViewDefaults.MachinePath+"\\"+id+view,"LogicalViewMode",4u,BitConverter.GetBytes(3u))}));
@@ -58,6 +59,8 @@ static class DefaultPolicyChecks
                 Read(FolderViewDefaults.UserPath+"\\"+future+view,"LogicalViewMode")==3&&Read(bags+@"\Desktop","IconLayout")==42,
                 "folder template mode, existing custom columns and desktop icon layout are retained");
             uint missingSize=4;var missing=new byte[4];
+            check(ORGetValue(handle,FolderViewDefaults.UserPath+"\\"+fileItemApis+view,"SortByList",out _,missing,ref missingSize) is 2 or 3,
+                "Windows Setup and app file queries inherit the original FileItemAPIs sort order");
             check(ORGetValue(handle,bags+@"\Shell","GroupView",out _,missing,ref missingSize) is 2 or 3,
                 "inherited folder-view cache cannot override the requested new-profile template defaults");
             check(RuntimePack.Hash(software)==softwareHash,"folder-default preparation leaves the image SOFTWARE hive byte-exact");

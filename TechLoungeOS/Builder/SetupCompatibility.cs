@@ -47,7 +47,7 @@ public static class SetupCompatibility
                 mounted = true;
                 await run.Dism("/Mount-Image", "/ImageFile:" + candidate, "/Index:" + entry.ImageIndex, "/MountDir:" + mount, "/CheckIntegrity");
                 ct.ThrowIfCancellationRequested();
-                var before = WinPeBackground.Snapshot(mount, ct);
+                var before = WinPeBackground.Snapshot(mount, ct, log);
                 var services = SourcePreservation.CaptureServices(mount);
                 var hive = Path.Combine(mount, @"Windows\System32\config\SYSTEM");
                 var previous = BootableDrive.Hash(hive);
@@ -59,7 +59,7 @@ public static class SetupCompatibility
                 SourcePreservation.VerifyServices(services, SourcePreservation.CaptureServices(mount));
                 var values=ReadValues(hive);
                 if(Names.Any(n=>!values.TryGetValue(n,out var value)||value!=1))throw new IOException("WinPE interface preparation lost a required Setup compatibility value.");
-                var after = WinPeBackground.Snapshot(mount, ct);
+                var after = WinPeBackground.Snapshot(mount, ct, log);
                 const string allowed = @"Windows\System32\config\SYSTEM";
                 if (before.Any(p => !after.TryGetValue(p.Key, out var hash) || (!p.Key.Equals(allowed, StringComparison.OrdinalIgnoreCase) && !expected.ContainsKey(p.Key) && p.Value != hash)))
                     throw new IOException("Setup compatibility changed an unrelated WinPE file. The source boot image was retained.");

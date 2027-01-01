@@ -54,6 +54,17 @@ internal static class SettingsChecks
         check(SourcePreservation.IsSupportedHiveTag(0x80000008) &&
             new uint[] { 0xA000000C, 0xA0000003, 0x80000017, 0x9000001A, 0 }.All(t => !SourcePreservation.IsSupportedHiveTag(t)),
             "WIM hive placeholders are allowed without accepting symlinks, junctions or other providers");
+        var regular=Path.Combine(root,"materialised-image-file");
+        File.WriteAllText(regular,"data");
+        check(!SourcePreservation.HasWimBacking(regular) &&
+            SourcePreservation.IsSupportedImageFile(FileAttributes.ReadOnly,0) &&
+            SourcePreservation.IsSupportedImageFile(FileAttributes.ReparsePoint,0x80000008),
+            "a no-follow handle distinguishes a materialised image file from a native WIM placeholder");
+        check(!SourcePreservation.IsSupportedImageFile(FileAttributes.Directory,0) &&
+            !SourcePreservation.IsSupportedImageFile(FileAttributes.Normal,0xA000000C) &&
+            new uint[]{0xA000000C,0xA0000003,0x80000017,0x9000001A,0}.All(tag=>
+                !SourcePreservation.IsSupportedImageFile(FileAttributes.ReparsePoint,tag)),
+            "a directory, link, foreign provider or reparse flag without a WIM tag cannot pass as a materialised file");
         var mount = Path.Combine(root, "settings-source");
         var software = Path.Combine(mount, @"Windows\System32\config\SOFTWARE");
         var user = Path.Combine(mount, @"Users\Default\NTUSER.DAT");

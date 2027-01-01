@@ -27,6 +27,29 @@ internal static class DesktopSetupChecks
             """;
         var run=new ProcessRunner(_=>{});
         await run.PowerShell(script);
+        var payload=Directory.CreateDirectory(Path.Combine(source,"Office")).FullName;
+        foreach(var delta in new[]{-1,0,1})File.WriteAllBytes(Path.Combine(payload,$"part{delta}.dat"),new byte[(8<<20)+delta]);
+        var bulk=DesktopSetup.Snapshot("Office","Windows",@"Setup\Payload",source);
+        var ahead=Path.Combine(area,"early cache");
+        var prepare=". "+Policy.Ps(worker)+" -Library\n$items=ConvertFrom-Json "+Policy.Ps(JsonSerializer.Serialize(bulk.Files))+"\n"+$$"""
+            if(!(Test-OfficeReadAhead 4 384 512 (8GB+8MB) 8MB) -or !(Test-OfficeReadAhead 5 385 513 (8GB+8MB+2) (8MB+1)) -or
+               (Test-OfficeReadAhead 3 384 512 (8GB+8MB) 8MB) -or (Test-OfficeReadAhead 4 383 512 (8GB+8MB) 8MB) -or
+               (Test-OfficeReadAhead 4 384 511 (8GB+8MB) 8MB) -or (Test-OfficeReadAhead 4 384 512 (8GB+8MB-1) 8MB) -or
+               (Test-OfficeReadAhead 4 384 512 (8GB+8MB) (8MB-1))){throw 'Incorrect Office overlap budget'}
+            $job=Start-OfficeReadAhead $items {{Policy.Ps(Path.Combine(area,"source"))}} {{Policy.Ps(ahead)}}
+            Close-OfficeReadAhead $job
+            """;
+        await run.PowerShell(prepare);
+        var earlyFile=Path.Combine(ahead,@"Office\part0.dat");
+        check(File.Exists(earlyFile) && RuntimePack.Hash(earlyFile)==RuntimePack.Hash(Path.Combine(payload,"part0.dat")) &&
+            new FileInfo(Path.Combine(ahead,@"Office\part1.dat")).Length==(8<<20)+1 &&
+            Directory.GetFiles(ahead,"*",SearchOption.AllDirectories).Length==2,
+            "one bounded reader prepares only large verified Office files without publishing an installation receipt");
+        File.Delete(earlyFile);
+        using(var changed=File.OpenWrite(Path.Combine(payload,"part0.dat")))changed.WriteByte(1);
+        await run.PowerShell(prepare);
+        check(!File.Exists(earlyFile) && !Directory.EnumerateFiles(ahead,"*.partial",SearchOption.AllDirectories).Any(),
+            "a corrupted source is never cached by early preparation and cannot leave a partial file");
         check(File.ReadAllText(Path.Combine(cache,@"Data\payload.dat"))=="hello" && new FileInfo(Path.Combine(cache,"empty.dat")).Length==0,
             "real PowerShell cache copy preserves exact data and empty files in quoted Unicode paths without running an installer");
         var bad=step.Files.Single(f=>f.Bytes==5) with{Destination="must-not-exist.dat",Sha256=new string('0',64)};
@@ -40,6 +63,22 @@ internal static class DesktopSetupChecks
                 "checksum failure retains the previous trusted cache and removes the untrusted partial copy");
         }
         var held=Path.Combine(source,@"Data\payload.dat");
+        var releaseAtBackoff=". "+Policy.Ps(worker)+" -Library\n"+$$"""
+            $script:attempts=0
+            function Start-Sleep([int]$Milliseconds) {
+                if($Milliseconds -ne 250 -or $script:attempts -ne 0){throw 'Unexpected delay'}
+                $script:attempts++
+                $script:writer.Dispose()
+            }
+            $script:writer=[IO.File]::Open({{Policy.Ps(held)}},'Open','Write','ReadWrite')
+            try {
+                $inputFile=ConvertFrom-Json {{Policy.Ps(JsonSerializer.Serialize(step.Files.Single(f=>f.Bytes==5) with{Destination="unlocked.dat"}))}}
+                Copy-DesktopSetupInput $inputFile {{Policy.Ps(Path.Combine(area,"source"))}} {{Policy.Ps(cache)}}
+                if($script:attempts -ne 1){throw 'Lock was not observed'}
+            } finally { $script:writer.Dispose() }
+            """;
+        await run.PowerShell(releaseAtBackoff);
+        check(File.ReadAllText(Path.Combine(cache,"unlocked.dat"))=="hello","a transient sharing conflict is retried automatically with a verified cache readback");
         using(var writer=new FileStream(held,FileMode.Open,FileAccess.Write,FileShare.ReadWrite))
         {
             var refused=false;
@@ -90,6 +129,65 @@ internal static class DesktopSetupChecks
             try{DesktopSetup.Snapshot("Office","Windows",@"Setup\Payload",source);throw new Exception("Linked input tree accepted");}
             catch(IOException){check(File.ReadAllText(Path.Combine(outside,"private.dat"))=="fixture only","nested linked input folders are rejected before following their target");}
         }finally{Directory.Delete(link);}
+        await CheckGamingServices(run,check);
+        await CheckMissingReceipt(run,area,check);
         await DesktopWorkerChecks.Run(root,check);
+    }
+
+    private static async Task CheckMissingReceipt(ProcessRunner run,string area,Action<bool,string> check)
+    {
+        var common=Path.Combine(area,"common");
+        var profile=Path.Combine(area,"profile");
+        var state=Path.Combine(profile,"TechLoungeOS");
+        var folder=Directory.CreateDirectory(Path.Combine(common,"TechLoungeOS")).FullName;
+        File.WriteAllText(Path.Combine(folder,"progress-plan.json"),"""{"steps":["office","nvidia-setup"]}""");
+        Directory.CreateDirectory(state);
+        File.WriteAllText(Path.Combine(state,"office.done"),"Completed");
+        File.WriteAllText(Path.Combine(state,"unrelated.done"),"Completed");
+        var script="$env:ProgramData="+Policy.Ps(common)+";$env:LOCALAPPDATA="+Policy.Ps(profile)+";"+Provisioning.Script([],false,false);
+        var complete=Path.Combine(state,"complete");
+        try{await run.PowerShell(script);throw new Exception("A missing planned step was accepted");}
+        catch(IOException){
+            check(!File.Exists(complete)&&File.ReadAllText(Path.Combine(state,"status.txt")).Contains("nvidia-setup"),
+                "another receipt cannot mask a missing planned step or finish setup");
+        }
+        File.WriteAllText(Path.Combine(state,"nvidia-setup.done"),"Completed");
+        await run.PowerShell(script);
+        check(File.Exists(complete),"a retry finishes after every planned step has a receipt");
+    }
+
+    private static async Task CheckGamingServices(ProcessRunner run,Action<bool,string> check)
+    {
+        var script=Provisioning.Script([],false,false,storeXbox:true,office:true,bootOptimizer:true);
+        check(script.IndexOf("Invoke-Step 'store-xbox'",StringComparison.Ordinal)<script.IndexOf("Invoke-Step 'office'",StringComparison.Ordinal)
+            && script.IndexOf("Invoke-Step 'gaming-services'",StringComparison.Ordinal)>script.IndexOf("Invoke-Step 'boot-optimizer'",StringComparison.Ordinal)
+            && !Provisioning.Script([],false,false).Contains("Invoke-Step 'gaming-services'"),
+            "selected Store packages register early and their services are checked after the other installers");
+        var fixture="""
+            $state='fixture'
+            function Test-Path {param($LiteralPath) $true}
+            function Invoke-Step {param($name,$work) & $work; 'verified'}
+            function Start-Sleep {param($Seconds) $script:waits++}
+            function Get-Service {param($Name,$ErrorAction)
+              if($Name -eq 'GamingServicesNet'){
+                if($mode -eq 'missing' -or ($mode -eq 'late' -and $script:waits -lt 18)){return}
+                if($mode -eq 'disabled'){return [pscustomobject]@{StartType='Disabled'}}
+              }
+              [pscustomobject]@{StartType='Automatic'}
+            }
+            foreach($mode in 'ready','late','missing','disabled'){
+              $script:waits=0
+              try {
+            """+"\n"+StoreXbox.VerifyGamingServices+"\n"+"""
+              } catch {
+                if($_.Exception.Message -notlike '*missing or disabled*: GamingServicesNet'){throw}
+                'blocked'
+              }
+              $script:waits
+            }
+            """;
+        var results=(await run.PowerShell(fixture)).Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries);
+        check(results.SequenceEqual(new[]{"verified","0","verified","18","blocked","60","blocked","60"}),
+            "Gaming Services verification returns immediately when ready, tolerates late registration and refuses missing or disabled services");
     }
 }

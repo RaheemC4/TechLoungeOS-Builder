@@ -12,6 +12,9 @@ internal static class FolderViewDefaults
     internal const string MachinePath=@"Microsoft\Windows\CurrentVersion\Explorer\FolderTypes";
     internal const string UserPath=@"Software\Microsoft\Windows\CurrentVersion\Explorer\FolderTypes";
     internal const string Sort="prop:+System.ItemTypeText;+System.ItemNameDisplay";
+    // Windows.Storage uses FileItemAPIs for app queries, including Windows Setup.
+    // Sorting by type here makes ordinary folder queries fail with E_INVALIDARG.
+    private static readonly Guid FileItemApis=new("b372207c-0011-438f-9151-098b2e36b887");
 
     internal static void Seed(nint user,string mount)
     {
@@ -24,7 +27,7 @@ internal static class FolderViewDefaults
             try{
                 var count=0;var budget=16384;
                 foreach(var name in Children(types)){
-                    if(!Guid.TryParseExact(name,"B",out _))continue;
+                    if(!Guid.TryParseExact(name,"B",out var type)||type==FileItemApis)continue;
                     Ok(OROpenKey(types,name,out var template));
                     try{
                         var result=OROpenKey(template,"TopViews",out var top);

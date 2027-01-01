@@ -32,7 +32,11 @@ internal static class UsabilityChecks
                 Require(downloadBounds.Height>=30&&downloadBounds.Left>=0&&downloadBounds.Right<=scroll.ViewportWidth+1,"Microsoft download action fits the source page at "+size);
             }
             Snapshot("standalone-usb.png");
-            var downloadWindow=new MicrosoftIsoWindow(false);
+            var downloadWindow=new MicrosoftIsoWindow(false)
+            {
+                WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000,
+                ShowInTaskbar=false,ShowActivated=false
+            };
             try
             {
                 downloadWindow.ShowCatalogue(new("3210",Guid.NewGuid().ToString(),new[]{new IsoLanguage("2","English International"),new IsoLanguage("1","English")}));
@@ -58,6 +62,46 @@ internal static class UsabilityChecks
                 var recoverySurface=(FrameworkElement)downloadWindow.Content;recoverySurface.Measure(new Size(510,450));recoverySurface.Arrange(new Rect(0,0,510,450));recoverySurface.UpdateLayout();Pump();
                 var recoveryBody=(FrameworkElement)downloadWindow.FindName("DownloadBody");var actions=(FrameworkElement)downloadWindow.FindName("RecoveryActions");
                 Require(actions.Visibility==Visibility.Visible&&actions.TransformToAncestor(recoveryBody).TransformBounds(new Rect(new Point(),actions.RenderSize)).Bottom<=recoveryBody.ActualHeight+1,"Failure-only recovery actions also fit the minimum download dialogue without scrolling");
+                downloadWindow.Show();Pump();
+                var disc=(DownloadDisc)downloadWindow.FindName("Disc");
+                var bar=(ProgressBar)downloadWindow.FindName("DownloadProgress");
+                foreach(var size in new[]{new Size(510,450),new Size(650,480)})
+                {
+                    downloadWindow.Width=size.Width;downloadWindow.Height=size.Height;Pump();
+                    downloadWindow.BeginTransfer();
+                    foreach(int n in new[]{0,1,51,51,99,100})
+                    {
+                        downloadWindow.ShowDownloadProgress(new(1000L*n+((n==100)?0:999),100000));
+                        if(disc.Percent!=n||bar.Value!=n)throw new IOException("Disc and progress bar disagree at "+n+"%");
+                        if(n!=51)continue;
+                        Pump();
+                        if(disc.Moving!=(SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast))
+                            throw new IOException("Download motion must honour animation preferences during a stall");
+                    }
+                    Pump();
+                    var art=disc.TransformToAncestor(recoveryBody).TransformBounds(new Rect(new Point(),disc.RenderSize));
+                    var progress=bar.TransformToAncestor(recoveryBody).TransformBounds(new Rect(new Point(),bar.RenderSize));
+                    Require(art.Width>0 && art.Right<=progress.Left && art.Bottom<=recoveryBody.ActualHeight+1 &&
+                        progress.Width>0 && progress.Right<=recoveryBody.ActualWidth+1 && !disc.Moving,
+                        "Disc fits left of the progress bar, follows bytes and stops at completion at "+size);
+                }
+                var operation=typeof(MicrosoftIsoWindow).GetField("operation",BindingFlags.Instance|BindingFlags.NonPublic)!;
+                using var closing=new CancellationTokenSource();
+                operation.SetValue(downloadWindow,closing);
+                try
+                {
+                    var result=new IsoDownloadResult("example.iso","test",true);
+                    var before=DiscPixels(disc);
+                    var finish=downloadWindow.FinishTransfer(result,closing.Token);
+                    Pump();Pump();
+                    var during=DiscPixels(disc);
+                    Require(!during.SequenceEqual(before)==ActivityPresentation.Motion,"The verified disc shows a single reflection when motion is enabled");
+                    downloadWindow.Close();Pump();
+                    Require(finish.IsCompletedSuccessfully && closing.IsCancellationRequested && downloadWindow.Downloaded==result &&
+                        ((TextBlock)downloadWindow.FindName("DownloadStatus")).Text.Contains("ISO saved"),
+                        "Closing during the reflection preserves the completed download");
+                }
+                finally{operation.SetValue(downloadWindow,null);}
             }
             finally{downloadWindow.Close();}
             var sourceChoices=(ComboBox)window.FindName("Editions");
@@ -109,12 +153,14 @@ internal static class UsabilityChecks
             var feature=new WindowsReleaseCatalog.Release("26H2",new Version(10,0,26300,9457),new DateOnly(2026,9,29),"GA","");
             var task=window.CheckWindowsVersionDetails((_,_)=>Task.FromResult(new WindowsReleaseCatalog.VersionReport(latest,current,feature,new DateTimeOffset(2026,11,1,18,0,0,TimeSpan.Zero))));
             while(!task.IsCompleted)Pump();task.GetAwaiter().GetResult();
-            Require(((TextBlock)window.FindName("WindowsCurrentName")).Text=="Windows 11 25H2" && ((TextBlock)window.FindName("WindowsCurrentDetails")).Text.Contains("14 September 2026"),"Current release name and exact published build date are displayed");
-            Require(((TextBlock)window.FindName("WindowsLatestDetails")).Text.Contains("26 October 2026") && ((TextBlock)window.FindName("WindowsNewRelease")).Text.Contains("26H2") && ((TextBlock)window.FindName("WindowsVersionChecked")).Text.Contains("1 Nov 2026"),"Compatible update date, newer release and check timestamp stay distinct");
+            Require(((TextBlock)window.FindName("WindowsCurrentName")).Text=="Windows 11 25H2" && ((TextBlock)window.FindName("WindowsCurrentDetails")).Text.Contains("14/09/2026"),"Current release name and exact published build date are displayed");
+            Require(((TextBlock)window.FindName("WindowsLatestDetails")).Text.Contains("26/10/2026") && ((TextBlock)window.FindName("WindowsNewRelease")).Text.Contains("26H2") && ((TextBlock)window.FindName("WindowsVersionChecked")).Text.Contains("01/11/2026"),"Compatible update date, newer release and check timestamp stay distinct");
             var offer=new WindowsUpgradeRules.Offer("win11-26h2-x64",latest,latest with{Name="26H2",Version=new Version(10,0,26300,9725)});
             task=window.CheckWindowsVersionDetails((_,_)=>Task.FromResult(new WindowsReleaseCatalog.VersionReport(latest,current,feature,new DateTimeOffset(2026,11,1,18,0,0,TimeSpan.Zero),offer)));
             while(!task.IsCompleted)Pump();task.GetAwaiter().GetResult();
-            Require(((TextBlock)window.FindName("WindowsLatestName")).Text=="Windows 11 26H2" && ((TextBlock)window.FindName("WindowsVersionStatus")).Text.Contains("enablement"),"Eligible 25H2 image offers 26H2 with explicit preservation checks");
+            Require(((TextBlock)window.FindName("WindowsLatestName")).Text=="Windows 11 26H2" && ((TextBlock)window.FindName("WindowsVersionStatus")).Text.Contains("enablement")
+                && ((TextBlock)window.FindName("WindowsLatestDetails")).Text.Contains("26300.9725") && ((TextBlock)window.FindName("WindowsLatestDetails")).Text.Contains("26/10/2026")
+                && ((TextBlock)window.FindName("WindowsLatestLabel")).Text=="Update available" && ((TextBlock)window.FindName("WindowsNewRelease")).Visibility==Visibility.Collapsed,"Eligible 25H2 image offers 26H2 with explicit preservation checks");
             editions.ItemsSource=new[]{source with{EditionId="IoTEnterpriseS"}};editions.SelectedIndex=0;
             task=window.CheckWindowsVersionDetails((_,_)=>Task.FromResult(new WindowsReleaseCatalog.VersionReport(latest,current,feature,new DateTimeOffset(2026,11,1,18,0,0,TimeSpan.Zero),offer)));
             while(!task.IsCompleted)Pump();task.GetAwaiter().GetResult();
@@ -122,7 +168,7 @@ internal static class UsabilityChecks
             editions.ItemsSource=new[]{source};editions.SelectedIndex=0;
             task=window.CheckWindowsVersionDetails((_,_)=>Task.FromResult(new WindowsReleaseCatalog.VersionReport(latest,current,feature,new DateTimeOffset(2026,11,1,18,0,0,TimeSpan.Zero),offer)));
             while(!task.IsCompleted)Pump();task.GetAwaiter().GetResult();
-            ((RadioButton)window.FindName("SourceStep")).IsChecked=true;((Expander)window.FindName("WindowsUpdatesSection")).IsExpanded=true;
+            ((RadioButton)window.FindName("SourceStep")).IsChecked=true;
             ((Expander)window.FindName("BuildActivity")).IsExpanded=true;Snapshot("activity-and-versions.png");
             ((Expander)window.FindName("BuildActivity")).IsExpanded=false;((RadioButton)window.FindName("PersonalisationStep")).IsChecked=true;Snapshot("wallpaper-and-region.png");
             ((RadioButton)window.FindName("ExportStep")).IsChecked=true;Snapshot("single-finish-flow.png");
@@ -138,6 +184,14 @@ internal static class UsabilityChecks
             var bitmap=new RenderTargetBitmap(1160,860,96,96,PixelFormats.Pbgra32);bitmap.Render(content);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var file=File.Create(Path.Combine(folder,name));encoder.Save(file);
         }
+    }
+    private static byte[] DiscPixels(FrameworkElement disc)
+    {
+        var bitmap=new RenderTargetBitmap((int)disc.ActualWidth,(int)disc.ActualHeight,96,96,PixelFormats.Pbgra32);
+        bitmap.Render(disc);
+        var pixels=new byte[bitmap.PixelWidth*bitmap.PixelHeight*4];
+        bitmap.CopyPixels(pixels,bitmap.PixelWidth*4,0);
+        return pixels;
     }
     private static void Require(bool value,string message){if(!value)throw new IOException(message);Console.WriteLine("PASS: "+message);}
     private static void Pump(){var frame=new DispatcherFrame();var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(180)};timer.Tick+=(_,_)=>{timer.Stop();frame.Continue=false;};timer.Start();Dispatcher.PushFrame(frame);}

@@ -8,12 +8,18 @@ public static class WindowsReleaseCatalog
 {
     public static readonly Uri Address = new("https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information");
     public sealed record Release(string Name, Version Version, DateOnly Published, string Type, string KnowledgeBase);
-    public sealed record VersionReport(Release LatestCompatible,Release? Current,Release? NewestFeature,DateTimeOffset CheckedAt,WindowsUpgradeRules.Offer? Upgrade=null);
-    public static string DisplayName(Version version)=>version.Major==10 && version.Minor==0 ? version.Build switch
+    public sealed record VersionReport(Release LatestCompatible,Release? Current,Release? NewestFeature,DateTimeOffset CheckedAt,WindowsUpgradeRules.Offer? Upgrade=null)
     {
-        22000=>"Windows 11 21H2",22621=>"Windows 11 22H2",22631=>"Windows 11 23H2",26100=>"Windows 11 24H2",
-        26200=>"Windows 11 25H2",28000=>"Windows 11 26H1",26300=>"Windows 11 26H2",_=>"Windows 11 · release unconfirmed"
-    }:"Windows release unconfirmed";
+        // Windows Update can offer a newer cumulative build below the latest published OOB.
+        internal Release[] StableUpdates {get;init;}=[];
+    }
+    internal static string? ReleaseName(Version version)=>version.Major==10 && version.Minor==0 ? version.Build switch
+    {
+        22000=>"21H2",22621=>"22H2",22631=>"23H2",26100=>"24H2",
+        26200=>"25H2",28000=>"26H1",26300=>"26H2",_=>null
+    }:null;
+    public static string DisplayName(Version version)=>ReleaseName(version) is {} name ? "Windows 11 "+name :
+        version.Major==10 && version.Minor==0 ? "Windows 11 · release unconfirmed" : "Windows release unconfirmed";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
     public static Release[] Parse(string html)
@@ -51,8 +57,12 @@ public static class WindowsReleaseCatalog
         var latest=LatestCompatible(rows,source,DateOnly.FromDateTime(checkedAt.UtcDateTime));
         var current=rows.Where(r=>r.Version==source).OrderBy(r=>r.Published).FirstOrDefault();
         var newest=rows.Where(r=>r.Type=="GA").OrderByDescending(r=>r.Name,StringComparer.Ordinal).FirstOrDefault();
-        return new(latest,current,newest,checkedAt,WindowsUpgradeRules.Find(rows,source,DateOnly.FromDateTime(checkedAt.UtcDateTime)));
+        return new(latest,current,newest,checkedAt,WindowsUpgradeRules.Find(rows,source,DateOnly.FromDateTime(checkedAt.UtcDateTime))){
+            StableUpdates=rows.Where(r=>r.Version.Build==source.Build&&r.Version>source&&Stable(r)).OrderByDescending(r=>r.Version).ToArray()
+        };
     }
+
+    private static bool Stable(Release release)=>release.Type.EndsWith(" B",StringComparison.Ordinal)||release.Type.EndsWith(" OOB",StringComparison.Ordinal);
 
     public static Release LatestCompatible(IEnumerable<Release> releases, Version source, DateOnly today)
     {
@@ -60,8 +70,7 @@ public static class WindowsReleaseCatalog
             throw new IOException("A full Windows 11 source version is required before checking for image updates.");
         // Never pick the highest build number: some releases target different devices.
         // Feature enablement/upgrade packages require their own preservation validation.
-        return releases.Where(r=>r.Version.Build==source.Build && r.Published<=today &&
-            (r.Type.EndsWith(" B",StringComparison.Ordinal)||r.Type.EndsWith(" OOB",StringComparison.Ordinal)))
+        return releases.Where(r=>r.Version.Build==source.Build && r.Published<=today && Stable(r))
             .OrderByDescending(r=>r.Version).FirstOrDefault()
             ?? throw new IOException("No stable cumulative update was found for this Windows release. The source was not changed.");
     }

@@ -1,6 +1,6 @@
 # TechLoungeOS Builder identity
 
-The current Builder icon is the corner-tool installation document approved on 7 November 2026: a dark graphite image document, cornflower-blue Windows panes and a wrench cut-out integrated into the folded corner. It uses the approved imagegen artwork in `TechLoungeOS-Builder-v2.png`, packaged into nine ICO sizes (16 through 256 pixels) for Windows taskbar and search use. The Builder executable, main window, download dialogue and header use the new assets. The Windows motif identifies the target platform and does not imply Microsoft endorsement.
+The v3 Builder icon shows a violet disc over the drive. The ICO contains 17 sizes from 16 to 256 pixels. Sizes below 64 pixels use the simplified contours in `TechLoungeOS-Builder-v3-small.svg` so the centre hole and rim remain legible at taskbar sizes. Larger frames use `TechLoungeOS-Builder-v3.svg`. The download animation uses `DownloadDisc.png` for the finished disc.
 
 The earlier icon files below remain as the unchanged installed-Windows helper inputs; updating the Builder's branding does not rebuild the tested first-login payload merely to change its icon.
 

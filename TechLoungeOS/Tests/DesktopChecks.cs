@@ -28,6 +28,26 @@ static class DesktopChecks
                 await run.PowerShell(script);
                 check((await run.PowerShell("Get-ItemPropertyValue -LiteralPath "+Policy.Ps(prefix+first.Path)+" -Name "+Policy.Ps(first.Name))).Trim()=="45","completed desktop settings respect a later user's change");
             }
+            var login=Provisioning.Script([],true,true);
+            var start=login.IndexOf("Invoke-Step 'game-mode'",StringComparison.Ordinal);
+            var end=login.IndexOf("$tweaks =",start,StringComparison.Ordinal);
+            var selected=login[start..end].Replace(@"HKCU:\Software\",registry+@"\");
+            if(selected.Contains(@"HKCU:\Software\Microsoft")||selected.Contains("HKLM:"))throw new Exception("Profile fixture isolation failed");
+            var result=await run.PowerShell($$"""
+                function Invoke-Step($name,$action){& $action}
+                $cdm={{Policy.Ps(registry+@"\Microsoft\Windows\CurrentVersion\ContentDeliveryManager")}}
+                $game={{Policy.Ps(registry+@"\Microsoft\GameBar")}}
+                New-Item -Path $cdm,$game -Force|Out-Null
+                New-ItemProperty -LiteralPath $cdm -Name RotatingLockScreenEnabled -Value 0 -PropertyType DWord|Out-Null
+                New-ItemProperty -LiteralPath $game -Name Existing -Value 42 -PropertyType DWord|Out-Null
+                {{selected}}
+                (Get-ItemPropertyValue -LiteralPath $cdm -Name RotatingLockScreenEnabled)
+                (Get-ItemPropertyValue -LiteralPath $cdm -Name SystemPaneSuggestionsEnabled)
+                (Get-ItemPropertyValue -LiteralPath $game -Name Existing)
+                (Get-ItemPropertyValue -LiteralPath $game -Name AutoGameModeEnabled)
+                """);
+            check(result.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries).SequenceEqual(new[]{"0","0","42","1"}),
+                "applying suggestions and Game Mode preserves Picture mode and existing Game Bar settings");
             check(DesktopDefaults.Settings.Single(s=>s.Name=="EnableLUA").Value==1 && !DesktopDefaults.Settings.Any(s=>s.Path.Contains("Defender") || s.Path.Contains("WindowsUpdate")),"Never notify retains UAC and the desktop profile does not alter Defender or Windows Update");
         }finally{await run.PowerShell("if(Test-Path -LiteralPath "+Policy.Ps(registry)+"){Remove-Item -LiteralPath "+Policy.Ps(registry)+" -Recurse -Force}");}
     }

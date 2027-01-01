@@ -13,6 +13,7 @@ static class WindowsUpdateDownloadChecks
 
     public static async Task Run(string root,Action<bool,string> check)
     {
+        await PayloadChecks(root,check);
         var html="<strong>Version 26H1 (OS build 28000)</strong><table>"+Row("2026-10 B","2026-10-13","28000.3231","KB5127646")+"</table>"+
             "<details><summary><strong>Version 25H2 (OS build 26200)</strong></summary><table>"+
             Row("2026-10 D","2026-10-28","26200.9818","KB5127936")+
@@ -39,11 +40,48 @@ static class WindowsUpdateDownloadChecks
             try{WindowsReleaseCatalog.Parse(bad);throw new Exception("Unexpected release metadata accepted");}
             catch(IOException){check(true,"missing, ambiguous or inconsistent release metadata fails without selecting an update");}
         var search=Search(Release);
+        var arm=search.Replace("x64-based","ARM64-based",StringComparison.Ordinal);
+        var armFiles=WindowsUpdateDownload.ParseFiles(Metadata().Replace("-x64_","-arm64_",StringComparison.Ordinal),Id,"KB5134133","arm64");
+        check(WindowsUpdateDownload.FindUpdate(arm+search,Release,"arm64")==Id&&armFiles.Length==2&&
+             armFiles[^1].File.Contains("-arm64_",StringComparison.Ordinal),"ARM64 uses its own verified checkpoint and target files");
+        try{WindowsUpdateDownload.ParseFiles(Metadata(),Id,"KB5134133","arm64");throw new Exception("Accepted x64 files on ARM64");}
+        catch(IOException){check(true,"ARM64 rejects x64 standalone packages");}
         check(WindowsUpdateDownload.FindUpdate(search,Release)==Id,"catalogue lookup selects the exact x64 release, KB and target revision");
+        var spanish=$"<a id='{Id}_link'>2026-10 Actualizaci&#243;n acumulativa para Windows 11, version 25H2 para sistemas basados en x64 (KB5134133) (26200.9725)</a>";
+        check(WindowsUpdateDownload.FindUpdate(spanish,Release)==Id,"localised Microsoft catalogue title keeps the exact architecture, KB and release");
+        foreach(var wrong in new[]{spanish.Replace("x64","arm64"),spanish.Replace("9725","9726"),spanish.Replace("25H2","26H2"),spanish+search})
+            try{WindowsUpdateDownload.FindUpdate(wrong,Release);throw new Exception("Incorrect localised package accepted");}
+            catch(IOException){check(true,"wrong or ambiguous localised package rejected");}
         foreach(var bad in new[]{search+search,search.Replace("x64-based","arm64-based",StringComparison.Ordinal),search.Replace("KB5134133","KB5134134",StringComparison.Ordinal)})
             try{WindowsUpdateDownload.FindUpdate(bad,Release);throw new Exception("Ambiguous or incorrect update accepted");}
             catch(IOException){check(true,"ambiguous, wrong-architecture or wrong-KB catalogue results are rejected");}
         var files=WindowsUpdateDownload.ParseFiles(Metadata(),Id,"KB5134133");
+        foreach(var mode in new[]{"missing-once","ambiguous","missing-twice","cancel-retry"})
+        {
+            var handler=new Handler(mode);
+            using var client=new HttpClient(handler);
+            using var stop=new CancellationTokenSource();
+            var retries=0;
+            try
+            {
+                var resolved=await WindowsUpdateDownload.Resolve(client,Release,"x64",stop.Token,message=>{
+                    if(!message.Contains(Release.KnowledgeBase))throw new Exception("Retry omitted the KB.");
+                    retries++;
+                    if(mode=="cancel-retry")stop.Cancel();
+                });
+                check(mode=="missing-once"&&resolved.SequenceEqual(files)&&retries==1&&handler.Searches==2,
+                    "missing catalogue match retries once and accepts only the exact package list");
+            }
+            catch(IOException)
+            {
+                check(mode=="ambiguous"&&handler.Searches==1&&retries==0||mode=="missing-twice"&&handler.Searches==2&&retries==1,
+                    "ambiguous and persistently missing catalogue results fail closed: "+mode);
+            }
+            catch(OperationCanceledException)
+            {
+                check(mode=="cancel-retry"&&handler.Searches==1&&retries==1,"cancelling catalogue retry stops the second request");
+            }
+        }
         check(files.Length==2&&files[0].File==Checkpoint&&files[1].File==Target&&files.All(f=>f.Sha256==Convert.ToHexString(SHA256.HashData(Bytes))),
             "catalogue metadata pins SHA256 and stages checkpoint packages before the requested target without evaluating its JavaScript");
         foreach(var bad in new[]{Metadata().Replace(Id.ToString(),Guid.Empty.ToString(),StringComparison.Ordinal),Metadata().Replace("https://download.windowsupdate.com/","https://download.windowsupdate.com.evil.invalid/",StringComparison.Ordinal),Metadata().Replace(".sha256 = '",".sha256 = 'bad",StringComparison.Ordinal),Metadata()+"downloadInformation[0].files[0].url = 'https://download.windowsupdate.com/duplicate';"})
@@ -56,6 +94,46 @@ static class WindowsUpdateDownloadChecks
             check(plan.Packages.Select(p=>p.File).SequenceEqual(new[]{Checkpoint,Target})&&WindowsImageUpdates.ReadPlan(folder).TargetVersion=="10.0.26200.9725"&&
                 plan.Packages.All(p=>File.ReadAllBytes(Path.Combine(folder,p.File)).SequenceEqual(Bytes)),
                 "real HTTP client against an inert handler downloads exact pinned bytes and writes a source-bound offline update plan");
+        }
+        using(var client=new HttpClient(new Handler("")))
+        {
+            var reports=new List<(int index,int count,long loaded,long size)>();
+            var folder=Path.Combine(root,"standalone packages");
+            var packages=await WindowsUpdateDownload.DownloadPackages(folder,new Version(10,0,26200,9457),Release,"x64",_=>{},
+                CancellationToken.None,client,(index,count,loaded,size)=>reports.Add((index,count,loaded,size)),files);
+            check(packages.Length==2&&reports.Select(r=>r.index).Distinct().SequenceEqual(new[]{1,2})&&
+                  reports.All(r=>r.count==2&&r.size==Bytes.Length&&r.loaded<=r.size)&&reports[^1].loaded==Bytes.Length&&
+                  Directory.GetFiles(folder).Length==2,"standalone download reports file and byte counts and stages only checked packages");
+        }
+        using(var client=new HttpClient(new Handler("",()=>throw new Exception("A changed package was requested."))))
+        {
+            var folder=Path.Combine(root,"changed review");
+            try
+            {
+                await WindowsUpdateDownload.DownloadPackages(folder,new Version(10,0,26200,9457),Release,"x64",_=>{},
+                    default,client,reviewed:[files[0],files[1] with{Sha256=new string('0',64)}]);
+                throw new Exception("Accepted a changed package.");
+            }
+            catch(IOException e)
+            {
+                check(e.Message.Contains("since your review")&&!Directory.EnumerateFiles(folder).Any(),
+                    "a changed target digest blocks even the first checkpoint transfer");
+            }
+        }
+        using(var client=new HttpClient(new Handler("")))
+        using(var cancel=new CancellationTokenSource())
+        {
+            var folder=Path.Combine(root,"cancelled package");
+            try
+            {
+                await WindowsUpdateDownload.DownloadPackages(folder,new Version(10,0,26200,9457),Release,"x64",_=>{},
+                    cancel.Token,client,(_,_,_,_)=>cancel.Cancel(),files);
+                throw new Exception("Cancelled package was accepted.");
+            }
+            catch(OperationCanceledException)
+            {
+                check(!Directory.EnumerateFiles(folder).Any(),"cancelling during transfer removes the partial package");
+            }
         }
         foreach(var mode in new[]{"corrupt","oversize","redirect","metadata-redirect"})
         {
@@ -74,15 +152,64 @@ static class WindowsUpdateDownloadChecks
     private static string Search(WindowsReleaseCatalog.Release release)=>"<a id='"+Id+"_link' href='javascript:void(0);'>2026-10 Cumulative Update for Windows 11, version "+release.Name+" for x64-based Systems ("+release.KnowledgeBase+") ("+release.Version.Build+"."+release.Version.Revision+")</a>";
     private static string Metadata()=>"downloadInformation[0].updateID ='"+Id+"';\n"+string.Join("\n",new[]{Target,Checkpoint}.Select((name,i)=>"downloadInformation[0].files["+i+"].url = 'https://download.windowsupdate.com/test/"+name+"';\n"+
         "downloadInformation[0].files["+i+"].fileName = '"+name+"';\n"+"downloadInformation[0].files["+i+"].sha256 = '"+Convert.ToBase64String(SHA256.HashData(Bytes))+"';"));
+    private sealed class RangeHandler(string mode):HttpMessageHandler
+    {
+        public int Calls {get;private set;}
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            Calls++;
+            bool whole=mode=="whole" || mode=="redirect";
+            var response=new HttpResponseMessage(whole?HttpStatusCode.OK:HttpStatusCode.PartialContent){
+                RequestMessage=request,Content=new ByteArrayContent(Bytes)};
+            if(!whole)response.Content.Headers.ContentRange=new(mode=="wrong"?1:0,Bytes.Length-1,Bytes.Length);
+            if(mode=="redirect")request.RequestUri=new Uri("https://example.org/test");
+            if(Calls==1 && request.Headers.Range==null || Calls==2 && request.Headers.Range!=null)
+                throw new Exception("Unexpected range request.");
+            return Task.FromResult(response);
+        }
+    }
+    private static async Task PayloadChecks(string root,Action<bool,string> check)
+    {
+        foreach(var mode in new[]{"range","whole","redirect","wrong","hash","cancel"})
+        {
+            var handler=new RangeHandler(mode);
+            using var client=new HttpClient(handler);
+            var file=new MicrosoftPayload(new Uri("https://download.microsoft.com/sample"),Bytes.Length,
+                mode=="hash"?new string('F',64):Convert.ToHexString(SHA256.HashData(Bytes)));
+            using var stream=new FileStream(Path.Combine(root,"part-"+mode),FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose);
+            long last=0;
+            try{
+                await file.Fetch(client,stream,count=>last=count,new CancellationToken(mode=="cancel"));
+                check(mode is "range" or "whole" && handler.Calls==(mode=="whole"?2:1) && last==Bytes.Length,
+                    "verified package download with "+mode+" response");
+            }catch(InvalidDataException)when(mode is "redirect" or "wrong"){
+                check(handler.Calls==1,"refuse unexpected download "+mode);
+            }catch(IOException)when(mode=="hash"){
+                check(handler.Calls==1,"refuse wrong complete download checksum");
+            }catch(OperationCanceledException)when(mode=="cancel"){
+                check(handler.Calls==0,"cancellation makes no package requests");
+            }
+        }
+    }
     private sealed class Handler(string mode,Action? beforePayload=null):HttpMessageHandler
     {
+        public int Searches {get;private set;}
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
         {
             var uri=request.RequestUri!;
             HttpContent content;
             if(uri.Host=="www.catalog.update.microsoft.com")
             {
-                if(uri.AbsolutePath=="/Search.aspx"&&request.Method==HttpMethod.Get)content=new StringContent(Search(Release));
+                if(uri.AbsolutePath=="/Search.aspx"&&request.Method==HttpMethod.Get)
+                {
+                    Searches++;
+                    content=new StringContent(mode switch{
+                        "missing-once" when Searches==1=>"",
+                        "missing-twice" or "cancel-retry"=>"",
+                        "ambiguous"=>Search(Release)+Search(Release),
+                        _=>Search(Release)
+                    });
+                }
                 else if(uri.AbsolutePath=="/DownloadDialog.aspx"&&request.Method==HttpMethod.Post&&
                     (await request.Content!.ReadAsStringAsync(ct)).Contains(Id.ToString(),StringComparison.Ordinal))content=new StringContent(Metadata());
                 else throw new Exception("Unexpected metadata request");

@@ -155,7 +155,9 @@ public static class OfficePack
         return Path.GetFileName(versions[0]);
     }
 
-    public static DesktopSetup.Step Stage(string media, string mount, string prepared)
+    public static DesktopSetup.Step Stage(string media, string mount, string prepared)=>StagePrepared(media,mount,prepared,false);
+
+    internal static DesktopSetup.Step StagePrepared(string media,string mount,string prepared,bool temporaryWorkspace)
     {
         var target = SetupHooks.OemScripts(media);
         foreach (var baseFolder in new[] { target, Path.Combine(mount, @"Windows\Setup\Scripts") })
@@ -167,7 +169,9 @@ public static class OfficePack
         var body = SetupHooks.Read(SetupHooks.ImageHook(mount));
         if (System.Text.Encoding.ASCII.GetString(body).Contains("TechLoungeOS_Office_End", StringComparison.OrdinalIgnoreCase)) throw new IOException("Source has a conflicting Office setup label.");
         Directory.CreateDirectory(target);
-        Provisioning.CopyTree(Path.Combine(prepared, "Office"), Path.Combine(target, "Office"));
+        // Prepare has already imported any external Office cache. Only the
+        // worker's private data files can be moved directly into its media tree.
+        Provisioning.StageTree(Path.Combine(prepared,"Office"),Path.Combine(target,"Office"),temporaryWorkspace);
         foreach (var name in new[] { "setup.exe", "Configuration.xml", "TechLoungeOS-Office.ps1", "TechLoungeOS-Office.template.xml", "TechLoungeOS-Office.sha256.json" })
         {
             var destination=Path.Combine(target,name);

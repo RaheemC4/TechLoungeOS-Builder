@@ -8,6 +8,13 @@ internal static class ProcessOutputChecks
         const string expected = "HWiNFO\u00ae O'Brien \u6d4b\u8bd5 \u00e9";
         var folder = Path.Combine(root, "process-output");
         Directory.CreateDirectory(folder);
+        var marker=Path.Combine(folder,"must-not-run.txt");
+        using(var cancel=new CancellationTokenSource())
+        {
+            var stopping=new ProcessRunner(_=>cancel.Cancel());
+            try { await stopping.PowerShell("[IO.File]::WriteAllText("+Policy.Ps(marker)+",'ran')",cancel.Token);throw new Exception("Cancelled operation completed."); }
+            catch(OperationCanceledException) { check(!File.Exists(marker),"cancelling at command dispatch prevents process launch and any side effects"); }
+        }
         var winget = Path.Combine(folder, "winget.exe");
         var native = Path.Combine(folder, "native-output.exe");
         File.Copy(Path.Combine(AppContext.BaseDirectory, "ProcessOutputFixture.exe"), winget);

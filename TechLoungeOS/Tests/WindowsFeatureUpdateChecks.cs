@@ -21,6 +21,19 @@ internal static class WindowsFeatureUpdateChecks
             (string?)refreshed.Element("NAME")=="Ghost custom name" && (string?)refreshed.Element("FILECOUNT")=="123" &&
             (string?)metadata.Element("WINDOWS")?.Element("VERSION")?.Element("BUILD")=="26200",
             "version metadata refresh retains custom identity/resource counts and leaves the original XML untouched");
+        const string header="Version 25H2 / OS Build 26200.9457";
+        var labelled=new System.Xml.Linq.XElement(metadata);
+        labelled.Add(new System.Xml.Linq.XElement("DESCRIPTION",header+" / Without Defender"),
+            new System.Xml.Linq.XElement("DISPLAYDESCRIPTION",header));
+        var updated=WimVersionMetadata.WithVersion(labelled,Source,Target);
+        check((string?)updated.Element("DESCRIPTION")=="Version 26H2 / OS Build 26300.9725 / Without Defender" &&
+            (string?)updated.Element("DISPLAYDESCRIPTION")=="Version 26H2 / OS Build 26300.9725" &&
+            (string?)labelled.Element("DISPLAYDESCRIPTION")==header,"Setup shows the verified build and retains author notes");
+        labelled.SetElementValue("DESCRIPTION",header+"1");
+        labelled.SetElementValue("DISPLAYDESCRIPTION","Originally "+header);
+        var custom=WimVersionMetadata.WithVersion(labelled,Source,Target);
+        check((string?)custom.Element("DESCRIPTION")==header+"1" && (string?)custom.Element("DISPLAYDESCRIPTION")=="Originally "+header,
+            "unrelated build numbers and free-form descriptions are unchanged");
         var rule=WindowsUpgradeRules.Get("win11-26h2-x64");var bytes=File.ReadAllBytes(signedPackage);
         check(Convert.ToHexString(SHA256.HashData(bytes))=="BF43EB13B7EBDE920C2201473BFD5C531B45E0F46ACD8E0843F27F9744FB4B43" && bytes.Length==177535,
             "downloaded enablement fixture is the exact independently Microsoft-signature-verified x64 package");

@@ -13,6 +13,10 @@ static int save(const wchar_t *folder,const wchar_t *name,uint32_t *pixels) {
     CloseHandle(f);return ok;
 }
 int wmain(int argc,wchar_t **argv) {
+    if(argc==3&&wcscmp(argv[2],L"--still")==0) {
+        RenderFrame(first,0,0);
+        return save(argv[1],L"first-frame.bmp",first)?0:4;
+    }
     if(argc==3&&wcscmp(argv[2],L"--preview-frames")==0) {
         for(int i=0;i<360;i++) {
             wchar_t name[64];swprintf(name,64,L"frame-%04d.bmp",i);

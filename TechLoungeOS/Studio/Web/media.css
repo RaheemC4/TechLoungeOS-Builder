@@ -1,0 +1,9 @@
+.uncertain>div{transform-origin:left;width:36%!important;animation:readProgress 1.7s ease-in-out infinite alternate}
+@keyframes readProgress{from{transform:translateX(-12%)}to{transform:translateX(188%)}}
+#stageName{overflow-wrap:anywhere}
+#jobDetail{font-weight:400;line-height:1.5;overflow-wrap:anywhere}
+.phase.busy>.ico{flex:none;animation:turn 1.35s linear infinite}
+body[data-job] .row small,.sheetBody small,.hero p{overflow-wrap:anywhere}
+#lastUpdate{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce),(forced-colors:active){.uncertain>div,.phase.busy>.ico{animation:none}}
+@media (forced-colors:active){.line{border:1px solid CanvasText}.line>div{background:Highlight}}

@@ -2,11 +2,11 @@
 
 Create a customised Windows 11 x64 ISO or a bootable setup USB. This is a separate app from TechLoungeTweaks.
 
-**Unreleased.** Current native acceptance and remaining limitations are recorded in [TEST-RESULTS.md](TEST-RESULTS.md) and [COMPATIBILITY.md](COMPATIBILITY.md). An earlier successful installation does not certify a newer image.
+**Desktop 0.2.4** · [Installation and setup](Studio/README.md) · [Test results](TEST-RESULTS.md) · [Supported images](COMPATIBILITY.md)
 
 ## Requirements
 
-Use Windows 11 x64 with administrator permission and local NTFS working space. The Builder automatically downloads, verifies and protects the small Microsoft ISO creation component on first use; no separate ADK setup or executable selection is required. Keep the PC online for this initial preparation. Cached verified tooling is reused. Extract the complete Builder package, including its integration folder. A self-contained package includes the Builder runtime; the development build needs the .NET 10 Desktop Runtime. Required downloads and selected online apps need internet access. Free-space checks run before servicing or USB erasure; actual requirements depend on the source and selected output.
+Use Windows 11 x64, the .NET 10 Desktop Runtime for x64 and WebView2. Run the desktop installer and choose a local folder. Media creation requires administrator approval and separate local NTFS working space. Builder downloads and verifies the Microsoft ISO creation tool on first use. Keep the PC online for required downloads. The classic ZIP must be extracted with its complete integration folder.
 
 ## Create your installer
 
@@ -38,9 +38,9 @@ Windows updating uses Microsoft's compatible cumulative packages and explicitly 
 
 Supported input layout is Windows 11 x64 `sources\install.wim` or `install.esd`. Split-SWM import, ARM64, unknown custom layouts and already integrated Builder payloads are not supported. Secure Boot depends on the source signing chain and target firmware. Bypassing setup checks cannot add missing CPU instructions or unavailable hardware drivers. Missing required recovery, framework or servicing infrastructure stops the build rather than silently restoring unrelated stripped features. A particular Ghost, tiny11 or ReviOS image needs its own compatibility evidence.
 
-The automatic 16 GB media budget never removes requested or inherited content to make an oversized image fit. USB preparation checks actual capacity. It splits ordinary WIMs for FAT32 or uses FAT32 boot plus NTFS data for large compressed images. Selected USB partitions are erased only after confirmation.
+**Save ISO** keeps the verified image without extra USB compression. This can produce a larger ISO. **Setup USB** and **USB + ISO** use the selected drive’s capacity, including boot files and free space. Builder can compress the image and never removes components to make it fit. It splits ordinary WIMs for FAT32 or uses FAT32 boot plus NTFS data for large compressed images. Builder checks capacity and drive identity before erasing the confirmed USB.
 
-Builder updates use a signed manifest and package checks, apply after the app closes, and preserve rollback/recovery evidence. Hosted delivery needs a published release in the dedicated Builder repository; local update fixtures are not proof of hosted delivery.
+The classic ZIP uses a signed update manifest. Desktop 0.2.4 is a separate installation. Get the desktop installer from the [0.2.4 release](https://github.com/RaheemC4/TechLoungeOS-Builder/releases/tag/v0.2.4). The local developer update queue is documented in the [desktop guide](Studio/README.md#local-development).
 
 ## Logs and recovery
 

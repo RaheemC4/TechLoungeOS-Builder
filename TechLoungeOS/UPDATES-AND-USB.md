@@ -36,3 +36,9 @@ The writer uses the source Microsoft boot chain and signed bootsect. Ordinary WI
 Rufus source was reviewed at commit 65f7402a33d02c31243d118196ecd04407608845. Its GPL source served as reference; no Rufus code or UEFI:NTFS bootloader was copied into this original C#/Windows-tools implementation. Source: https://github.com/pbatard/rufus . Microsoft's split-image deployment guidance: https://learn.microsoft.com/windows-hardware/manufacture/desktop/split-a-windows-image--wim--file-to-span-across-multiple-dvds?view=windows-11 .
 
 A real owned virtual USB passed format/copy and verification of all 1,093 files, then booted in a separate fresh VM. PE reported Secure Boot enabled and a TPM 2.0 device; its original tools and new Setup launcher worked. Full rebuilt image installation and physical-device compatibility remain separate gates. Do not describe this development package as ready for physical reinstall testing.
+
+## 12 December 2026 · Startup and media ownership
+
+On a normal launch the desktop waits for the signed Builder update check before enabling media controls. A verified update uses the existing updater with restart enabled. An interrupted transaction or prepared USB resume takes priority. An unavailable feed does not block offline work. The launch check is separate from the optional Windows image update action.
+
+Source inspection, preview and copying now share a process-local gate and release only owned optical mounts. USB preparation checks for complete setup files and one unambiguous installation image before formatting. The automatically saved preparation checkpoint retains the full manifest. Final file readback remains mandatory. The remaining time appears only once final verification has enough progress to estimate completion.

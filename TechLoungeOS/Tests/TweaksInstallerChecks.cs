@@ -49,6 +49,28 @@ static class TweaksInstallerChecks
         check(package.Version==version && File.ReadAllBytes(Path.Combine(folder,"TechLoungeTweaks-Setup.exe")).SequenceEqual(exe),"verified upstream installer bytes and version are retained without execution or repackaging");
         check(Directory.EnumerateFiles(folder).Count()==2,"only the installer and its verified manifest are staged");
         void Reject(Action operation,string label){try{operation();throw new Exception("Expected rejection: "+label);}catch(IOException){check(true,label);}}
+        var tag=$"app-{release.Version}-{release.Sha256[..12]}";
+        var asset=new {name="TechLoungeTweaks.zip",browser_download_url=release.Url,size=new FileInfo(zip).Length,digest="sha256:"+release.Sha256};
+        var stable=new {tag_name=tag,draft=false,prerelease=false,assets=new[]{asset}};
+        long Bytes(object item)=>TweaksInstaller.PublishedBytes(JsonSerializer.Serialize(item),release);
+        check(TweaksInstaller.Feed.EndsWith("/release-v2.json")&&Bytes(stable)==asset.size,"current feed matches the published stable ZIP by tag, exact URL, digest and size");
+        Reject(()=>Bytes(stable with{tag_name=tag+"-old"}),"stale feed cannot select an earlier release");
+        Reject(()=>Bytes(stable with{draft=true}),"draft refused");
+        Reject(()=>Bytes(stable with{prerelease=true}),"prerelease refused");
+        Reject(()=>Bytes(stable with{assets=new[]{asset,asset}}),"ambiguous assets refused");
+        Reject(()=>Bytes(stable with{assets=new[]{asset with{digest=""}}}),"missing published SHA-256 refused");
+        Reject(()=>Bytes(stable with{assets=new[]{asset with{size=1L<<30}}}),"oversized download refused");
+        Reject(()=>Bytes(stable with{assets=new[]{asset with{browser_download_url="https://example.invalid/outside"}}}),"mismatched published download URL refused");
+        var media=Directory.CreateDirectory(Path.Combine(root,"usb-copy")).FullName;
+        var windows=Path.Combine(media,"install.wim");
+        File.WriteAllText(windows,"original fixture");
+        var sidecar=Path.Combine(media,"TechLoungeTweaks");
+        TweaksInstaller.Extract(zip,sidecar,release);
+        var scan=BootableDrive.Scan(media);
+        check(scan.Length==3 && File.ReadAllText(windows)=="original fixture" &&
+            scan.Any(f=>f.RelativePath==@"TechLoungeTweaks\TechLoungeTweaks-Setup.exe" && f.Sha256.Equals(innerHash,StringComparison.OrdinalIgnoreCase)),
+            "standalone installer is covered by the USB manifest without changing the Windows fixture");
+        Reject(()=>TweaksInstaller.Prepare(sidecar,CancellationToken.None).GetAwaiter().GetResult(),"a conflicting source directory cannot be overwritten");
         var published=TweaksInstaller.ParseRelease(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Fixtures","tweaks-release-2026-10-23.json")));
         check(published.Version==version && published.Sha256=="7f42269fa18526ee14ff4f804bc3836dc57fd2e1575d10bdb2a7e80e6101a982" && published.Revision=="5dd289fe8c825fe17d57facf527d80abebcec0ec22ca3310ef28980d992d5b19","published schema2 Tweaks release parses its real snake-case fields and full archive hash from files");
         foreach(var invalid in new[]{"{}","null","{\"schema\":3}","{\"schema\":\"2\"}","{\"schema\":2,\"version\":null}","{bad json"})
@@ -79,6 +101,7 @@ static class TweaksInstallerChecks
             foreach($name in @('TechLounge.exe','versions\2026.10.24.010101\TechLoungeTweaks.exe')){[IO.File]::WriteAllText((Join-Path $script:root $name),'fixture')}
             [IO.File]::WriteAllText((Join-Path $script:root current.txt),'2026.10.24.010101')
             $script:writes=@();$script:conflict=$false
+            function Invoke-RestMethod {return @{schema=2;version='2026.10.23.174632';distribution='installer'}}
             function Invoke-Step {param($name,$action) & $action}
             function Get-ItemProperty {param($LiteralPath,$Path,$Name,$ErrorAction)
               if($Path -eq 'HKCU:\Software\TechLoungeTweaks' -or $LiteralPath -eq 'HKCU:\Software\TechLoungeTweaks'){return @{InstallRoot=$script:root;Startup='1'}}
@@ -117,6 +140,64 @@ static class TweaksInstallerChecks
         catch(IOException){check(true,"an existing different WebView2 policy stops setup before changing policy or running the installer");}
         try{run.PowerShell(header+"\n"+worker).GetAwaiter().GetResult();throw new Exception("Expected missing-runtime rejection");}
         catch(IOException error)when(error.Message.Contains("not registered")){check(true,"a missing shared or user runtime policy fails with a recovery instruction and no automatic elevation");}
+        WriteZip();
+        var newer=Release();
+        var metadata=JsonSerializer.Serialize(new{schema=2,version,distribution="installer",download_url=newer.Url,
+            files=new Dictionary<string,string>{{"TechLoungeTweaks/TechLoungeTweaks.zip",newer.Sha256}},
+            app_revision=revision,release_tag=$"app-{version}-{newer.Sha256[..12]}"});
+        var github=JsonSerializer.Serialize(new{tag_name=$"app-{version}-{newer.Sha256[..12]}",draft=false,prerelease=false,
+            assets=new[]{new{name="TechLoungeTweaks.zip",browser_download_url=newer.Url,size=new FileInfo(zip).Length,digest="sha256:"+newer.Sha256}}});
+        var simulated=$$$"""
+            [IO.File]::Delete((Join-Path $script:root current.txt))
+            $bundled='2026.10.22.000001'
+            $oldPath=Join-Path $payload TechLoungeTweaks-Setup.exe
+            @{Version=$bundled;Sha256=(Get-FileHash $oldPath).Hash}|ConvertTo-Json|Set-Content (Join-Path $payload installer.json)
+            $script:launched='';$script:attempts=0;$script:folder=''
+            function Invoke-RestMethod {
+              param($Uri)
+              if($script:scenario -eq 'offline'){throw 'no network'}
+              if($Uri.StartsWith({{{Policy.Ps(TweaksInstaller.Feed+"?check=")}}})){return ({{{Policy.Ps(metadata)}}} | ConvertFrom-Json)}
+              if(!$Uri.StartsWith({{{Policy.Ps(TweaksInstaller.Latest+"?check=")}}})){throw 'Unexpected release host.'}
+              $item={{{Policy.Ps(github)}}} | ConvertFrom-Json
+              if($script:scenario -eq 'digest'){$item.assets[0].digest='sha256:bad'}
+              return $item
+            }
+            function Invoke-Step {
+              param($name,$action)
+              function Save-TweaksZip($url,$file,$bytes){
+                $script:attempts++
+                $script:folder=Split-Path $file
+                if($url -cne {{{Policy.Ps(newer.Url)}}}){throw 'Unexpected archive URL.'}
+                [IO.File]::Copy({{{Policy.Ps(zip)}}},$file)
+                if($script:scenario -eq 'corrupt'){[IO.File]::WriteAllText($file,'wrong')}
+              }
+              & $action
+            }
+            function Start-Process {
+              param($FilePath,$ArgumentList,$WindowStyle,[switch]$Wait,[switch]$PassThru)
+              if($script:launched -or $ArgumentList -ne '/S /UPDATE'){throw 'Unexpected installer invocation'}
+              if($FilePath -eq $oldPath){$script:launched=$bundled}
+              elseif((Get-FileHash -LiteralPath $FilePath).Hash -eq {{{Policy.Ps(innerHash)}}}){$script:launched={{{Policy.Ps(version)}}}}
+              else{throw 'Unverified installer selected'}
+              $core=Join-Path $script:root "versions\$script:launched"
+              [void][IO.Directory]::CreateDirectory($core)
+              [IO.File]::WriteAllText((Join-Path $core TechLoungeTweaks.exe),'fixture')
+              [IO.File]::WriteAllText((Join-Path $script:root current.txt),$script:launched)
+              return @{ExitCode=0}
+            }
+            """;
+        var verify="""
+            $expected=if($script:scenario -eq 'newer'){'2026.10.23.174632'}else{$bundled}
+            if($script:launched -ne $expected){throw "Expected $expected, got $script:launched"}
+            if($script:attempts -ne [int]($script:scenario -in @('newer','corrupt'))){throw 'Unexpected payload request count.'}
+            if($script:folder -and (Test-Path -LiteralPath $script:folder)){throw 'Temporary download remains.'}
+            if($script:writes.Count){throw 'Startup or policy changed.'}
+            """;
+        foreach(var scenario in new[]{"newer","offline","digest","corrupt"})
+        {
+            run.PowerShell(string.Join("\n",header,sharedRuntime,"$script:scenario="+Policy.Ps(scenario),simulated,worker,verify)).GetAwaiter().GetResult();
+            check(true,"first sign-in "+scenario+" installer selection, startup preservation and cleanup with simulated network and installer");
+        }
         var isolated=@"Software\TechLoungeOS-RuntimeWorker-"+Guid.NewGuid().ToString("N");
         try{
             var runtimeFixture=TweaksRuntime.Worker+"\n$machine=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("+Policy.Ps(isolated+@"\machine")+");\n"+"""

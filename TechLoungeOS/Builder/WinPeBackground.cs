@@ -113,25 +113,47 @@ public static class WinPeBackground
         SourcePreservation.RequireImageFile(Path.Combine(mount,@"Windows\System32\wpeutil.exe"),1024,64L<<20);
         return input;
     }
-    internal static Dictionary<string,string> Snapshot(string root,CancellationToken ct)
+    internal static Dictionary<string,string> Snapshot(string root,CancellationToken ct,Action<string>? log=null)
     {
-        try{return SnapshotCore(root,ct,false);}
-        catch(UnauthorizedAccessException){return ImageReadAccess.Run(()=>SnapshotCore(root,ct,true));}
-    }
-    private static Dictionary<string,string> SnapshotCore(string root,CancellationToken ct,bool backupRead)
-    {
-        var result=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        void Visit(string folder)
+        int materialised=0;
+        Action recordMaterialised=()=>Interlocked.Increment(ref materialised);
+        IEnumerable<string> Visit(string folder)
         {
+            ct.ThrowIfCancellationRequested();
             Policy.RequireUnlinkedPath(folder);
-            foreach(var path in Directory.EnumerateFiles(folder))
-            {
-                ct.ThrowIfCancellationRequested();Policy.RequireUnlinkedPath(path);SourcePreservation.RequireImageFile(path,0,long.MaxValue);
-                using var file=backupRead?ImageReadAccess.OpenRead(path):File.OpenRead(path);result.Add(Path.GetRelativePath(root,path),Convert.ToHexString(SHA256.HashData(file)));
-            }
-            foreach(var directory in Directory.EnumerateDirectories(folder))Visit(directory);
+            foreach(var path in Directory.EnumerateFiles(folder))yield return path;
+            foreach(var directory in Directory.EnumerateDirectories(folder))
+                foreach(var path in Visit(directory))yield return path;
         }
-        Visit(root);return result;
+        string Hash(string path)
+        {
+            ct.ThrowIfCancellationRequested();
+            Policy.RequireUnlinkedPath(path);
+            SourcePreservation.RequireImageFile(path,0,long.MaxValue,recordMaterialised);
+            try{return BootableDrive.Hash(path,ct);}
+            catch(UnauthorizedAccessException)
+            {
+                // Retry only this protected file. Never restart the entire tree.
+                return ImageReadAccess.Run(()=>{
+                    using var file=ImageReadAccess.OpenRead(path);
+                    return Convert.ToHexString(SHA256.HashData(file));
+                });
+            }
+        }
+        string[] paths;
+        try{paths=Visit(root).ToArray();}
+        catch(UnauthorizedAccessException){paths=ImageReadAccess.Run(()=>Visit(root).ToArray());}
+        var hashes=new string[paths.Length];
+        try{
+            Parallel.For(0,paths.Length,new ParallelOptions{MaxDegreeOfParallelism=Math.Clamp(Environment.ProcessorCount/4,1,4),CancellationToken=ct},
+                i=>hashes[i]=Hash(paths[i]));
+        }
+        catch(AggregateException error){
+            ct.ThrowIfCancellationRequested();
+            throw new IOException("Could not verify Windows Setup files. "+error.InnerException?.Message,error);
+        }
+        log?.Invoke($"Verified {paths.Length} Windows Setup files. {materialised} became regular files during the backing check.");
+        return Enumerable.Range(0,paths.Length).ToDictionary(i=>Path.GetRelativePath(root,paths[i]),i=>hashes[i],StringComparer.OrdinalIgnoreCase);
     }
 
 }

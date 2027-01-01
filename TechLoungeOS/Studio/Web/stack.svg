@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 384" aria-hidden="true" class="scene">
+<defs>
+ <linearGradient id="edge"><stop stop-color="#c1dcff"/><stop offset=".018" stop-color="#655bae"/><stop offset=".09" stop-color="#2a2554"/><stop offset=".43" stop-color="#493e92"/><stop offset=".5" stop-color="#b8adff"/><stop offset=".54" stop-color="#6d60c9"/><stop offset=".75" stop-color="#251a5e"/><stop offset=".96" stop-color="#694395"/><stop offset="1" stop-color="#fbbde3"/></linearGradient>
+ <linearGradient id="surface" x1=".2" y1=".2" x2=".7" y2=".8"><stop stop-color="#756cb2"/><stop offset=".19" stop-color="#392561"/><stop offset=".5" stop-color="#100b28"/><stop offset=".85" stop-color="#332660"/><stop offset="1" stop-color="#9587ff"/></linearGradient>
+ <linearGradient id="discRim"><stop stop-color="#99caff"/><stop offset=".3" stop-color="#8975ff"/><stop offset=".54" stop-color="#efe9ff"/><stop offset=".8" stop-color="#dda4ff"/><stop offset="1" stop-color="#ffb68b"/></linearGradient>
+ <linearGradient id="iso" x1=".45" y1="0" x2=".51" y2="1"><stop stop-color="#ffcca9"/><stop offset=".44" stop-color="#edcaff"/><stop offset=".74" stop-color="#baa2ff"/><stop offset="1" stop-color="#8eabff"/></linearGradient>
+ <radialGradient id="shadow"><stop stop-color="#030119" stop-opacity=".95"/><stop offset=".72" stop-color="#0a031b" stop-opacity=".85"/><stop offset="1" stop-color="#0b041b" stop-opacity="0"/></radialGradient>
+ <radialGradient id="shine"><stop stop-color="#fff"/><stop offset=".12" stop-color="#f1d4ff"/><stop offset=".35" stop-color="#b889ff" stop-opacity=".7"/><stop offset="1" stop-color="#9d6eff" stop-opacity="0"/></radialGradient>
+ <path id="plate" d="M-158 7Q-171 0-158-7L-16-81Q0-89 16-81L158-7Q171 0 158 7L16 81Q0 89-16 81Z"/>
+ <path id="side" d="M-164.5 0V18Q-164.5 22-158 25L-16 99Q0 107 16 99L158 25Q164.5 22 164.5 18V0L0 80Z"/>
+ <g id="base">
+ <use href="#side" fill="url(#edge)" stroke="#7e6ca9"/>
+ <path d="M-164 14Q-164 18-158 21L-16 95Q0 103 16 95L158 21Q164 18 164 14" stroke="#111023" stroke-width="3" fill="none"/>
+ <use href="#plate" fill="url(#surface)" stroke="url(#discRim)" stroke-width="1.8"/>
+ <use href="#plate" fill="none" stroke="url(#discRim)" opacity=".55" transform="scale(.955)"/>
+ <path d="M-137 26 -65 63" stroke="#17132f" stroke-width="6" stroke-linecap="round"/>
+ <path d="M-137 26 -65 63" stroke="#c0c1ff" stroke-width="1.8" stroke-linecap="round"/>
+ <path d="M87 52 119 35" stroke="#ffd4ac" stroke-width="3.2" stroke-linecap="round"/>
+ <path d="M128 30l4-2m4-2 4-2" stroke="#fff" stroke-width="2.3" stroke-linecap="round"/>
+ </g>
+</defs>
+<g transform="translate(250 248)">
+ <ellipse cy="51" rx="210" ry="86" fill="url(#shadow)"/>
+ <g opacity=".36" stroke="url(#discRim)" fill="none">
+   <use href="#plate" transform="translate(0 22) scale(1.21)"/>
+   <use href="#plate" transform="translate(0 22) scale(1.31)" stroke-dasharray="2 8"/>
+   <path d="M-244 22H-208M208 22H244M-147 94l-80 42M147 94l80 42M-138-50l-100-52M138-50l100-52"/>
+ </g>
+ <use href="#base"/>
+ <g class="middle">
+ <use href="#side" y="-41" stroke="url(#discRim)" fill="url(#edge)" transform="scale(1 .86)"/>
+ <use href="#plate" y="-36" stroke="url(#discRim)" stroke-width="2" fill="url(#surface)"/>
+ <use href="#plate" y="-36" transform="scale(.94)" stroke="#af9eff" stroke-width="1" fill="#24134f"/>
+ <ellipse cy="-35" rx="106" ry="54" fill="#160d37" stroke="#9d8cff" stroke-width="2"/>
+ <ellipse cy="-35" rx="96" ry="48" fill="none" stroke="#4a3382"/>
+ <ellipse cy="-35" rx="44" ry="22" fill="#1e165b" stroke="#977ddd"/>
+ <ellipse class="spark" cx="0" cy="50" rx="94" ry="23" fill="url(#shine)"/>
+ </g>
+ <g class="guides" fill="none" stroke="url(#discRim)" opacity=".63" stroke-dasharray="2 5">
+  <path d="M-144 -43V-131M144 -43V-131M-81 3V-70M81 3V-70"/>
+ </g>
+</g></svg>

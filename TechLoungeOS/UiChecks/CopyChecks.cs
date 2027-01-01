@@ -17,7 +17,7 @@ internal static class CopyChecks
         var broken = labels.FirstOrDefault(s => s.Contains("â€", StringComparison.Ordinal) ||
             s.Contains("â†", StringComparison.Ordinal) || s.Contains("Â·", StringComparison.Ordinal) || s.Contains('\uFFFD'));
         if (broken != null) throw new IOException("Visible interface text has broken Unicode: " + broken);
-        if (!labels.Contains("Browse…") || !labels.Contains("Choose location…"))
+        if (!labels.Contains("Choose ISO to customise…") || !labels.Contains("Choose ISO for USB…") || !labels.Contains("Choose location…"))
             throw new IOException("Native browse/save actions lost their expected ellipsis text.");
         Console.WriteLine("Actual compiled WPF action labels and static captions preserve Unicode.");
     }

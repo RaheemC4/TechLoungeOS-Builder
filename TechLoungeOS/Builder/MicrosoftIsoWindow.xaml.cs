@@ -22,6 +22,7 @@ public partial class MicrosoftIsoWindow:Window
         var area=SystemParameters.WorkArea;Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);MinWidth=Math.Min(MinWidth,Width);MinHeight=Math.Min(MinHeight,Height);
         if(automaticCatalogue)Loaded+=async (_,_)=>await LoadCatalogue();
         SourceInitialized+=(_,_)=>WindowsChrome.Apply(this);
+        StateChanged+=(_,_)=>Disc.RefreshMotion();
         Closing+=OnClosing;Closed+=(_,_)=>client.Dispose();
     }
     internal void ShowCatalogue(IsoCatalogue value)
@@ -51,6 +52,7 @@ public partial class MicrosoftIsoWindow:Window
         }
         finally
         {
+            Disc.Visibility=Visibility.Collapsed;
             operation.Dispose();operation=null;DownloadProgress.Visibility=Visibility.Collapsed;
             LanguagesChoice.IsEnabled=catalogue is not null;RetryCatalogue.IsEnabled=DirectLinkBox.IsEnabled=true;
             RefreshStart();
@@ -83,17 +85,54 @@ public partial class MicrosoftIsoWindow:Window
             if(!File.Exists(save.FileName))break;
             MessageBox.Show(this,"That ISO already exists. Choose another filename to keep it unchanged.","Keep existing ISO",MessageBoxButton.OK,MessageBoxImage.Information);
         }
-        DownloadProgress.IsIndeterminate=false;DownloadProgress.Value=0;
-        Downloaded=await service.Download(link,save.FileName,new Progress<IsoDownloadProgress>(p=>
+        var manual=ManualLinkPanel.Visibility;
+        var languagePanel=LanguageSelection.Visibility;
+        BeginTransfer();
+        try
         {
-            DownloadProgress.Value=100d*p.Bytes/p.Total;
-            DownloadStatus.Text=$"Downloading Windows 11 · {DownloadProgress.Value:0}% · {p.Bytes/1073741824d:0.00} of {p.Total/1073741824d:0.00} GB";
-        }),ct);
+            var result=await service.Download(link,save.FileName,new Progress<IsoDownloadProgress>(p=>
+            {
+                if(operation?.Token!=ct || ct.IsCancellationRequested || Downloaded!=null)return;
+                ShowDownloadProgress(p);
+            }),ct);
+            await FinishTransfer(result,ct);
+        }
+        finally{ManualLinkPanel.Visibility=manual;LanguageSelection.Visibility=languagePanel;}
     });
+    internal async Task FinishTransfer(IsoDownloadResult result,CancellationToken ct)
+    {
+        Downloaded=result;
+        DownloadProgress.Value=100;Disc.Update(100);
+        DownloadStatus.Text="100% · ISO saved";
+        DownloadClose.Content="Close";
+        // Closing during the reflection skips only the visual feedback.
+        try{await Task.Delay(Disc.Shine(),ct);}
+        catch(OperationCanceledException) when(ct.IsCancellationRequested){}
+    }
+    internal void BeginTransfer()
+    {
+        DownloadProgress.Visibility=Visibility.Visible;
+        ManualLinkPanel.Visibility=LanguageSelection.Visibility=RecoveryActions.Visibility=Visibility.Collapsed;
+        DownloadProgress.IsIndeterminate=false;DownloadProgress.Value=0;
+        DownloadStatus.Text="Starting the Windows 11 download…";
+        Disc.Height=Math.Clamp(ActualHeight-262,88,220);
+        Disc.Width=Disc.Height*284/256;
+        Disc.Update(0);Disc.Visibility=Visibility.Visible;
+    }
+    internal void ShowDownloadProgress(IsoDownloadProgress progress)
+    {
+        if(progress.Total<=0 || progress.Bytes<0 || progress.Bytes>progress.Total)return;
+        var percent=(int)Math.Floor(100d*progress.Bytes/progress.Total);
+        DownloadProgress.Value=percent;Disc.Update(percent);
+        DownloadStatus.Text=percent==100?"100% · Checking the ISO…":
+            $"Downloading Windows 11 · {percent}% · {progress.Bytes/1073741824d:0.00} of {progress.Total/1073741824d:0.00} GB";
+    }
+
     private void OnClosing(object? sender,CancelEventArgs e)
     {
         if(operation is null)return;
-        e.Cancel=true;closeRequested=true;operation.Cancel();DownloadStatus.Text="Stopping and removing the incomplete download…";
+        e.Cancel=true;closeRequested=true;operation.Cancel();
+        if(Downloaded is null)DownloadStatus.Text="Stopping and removing the incomplete download…";
     }
     private void CloseClick(object sender,RoutedEventArgs e)=>Close();
     private void WebsiteClick(object sender,RoutedEventArgs e)

@@ -17,7 +17,15 @@ internal static class WorkProgressChecks
         var routed=new WorkProgress(now);var sampleTime=now;var reporter=new MeasuredBuildProgress(_=>throw new IOException("Raw output must never become a visible phase"),line=>routed.Observe(line,sampleTime));
         reporter.ObserveOutput("[====10.0%====]");sampleTime=now.AddSeconds(10);reporter.ObserveOutput("[====20.0%====]");
         check(routed.Remaining(sampleTime)==TimeSpan.FromSeconds(80),"Actual raw worker samples reach the estimator without becoming visible phase text");
+        check(WorkProgress.Caption(routed,sampleTime)=="Elapsed 00:10" && WorkProgress.Caption(routed,sampleTime,TimeSpan.Zero).EndsWith("01:20 to finish"),"No stage ETA is advertised before final verification");
         check(WorkProgress.Caption(new WorkProgress(now),now.AddSeconds(62))=="Elapsed 01:02","Unknown remaining time is omitted instead of displayed as a placeholder");
+        check(WorkProgress.Caption(routed,sampleTime,TimeSpan.FromSeconds(4.5)).EndsWith("01:25 to finish"),"USB ETA includes the measured time for final device and volume checks");
+        check(WorkProgress.Caption(routed,sampleTime.AddSeconds(6),TimeSpan.Zero)=="Elapsed 00:16","A stalled final read withdraws the estimate");
+        var read=new WorkProgress(now);
+        read.Observe(0,now);read.Observe(95,now.AddSeconds(6));
+        check(WorkProgress.Caption(read,now.AddSeconds(6),TimeSpan.Zero)=="Elapsed 00:06","The final fraction of a second never displays zero time remaining");
+        read.Observe(100,now.AddSeconds(7));
+        check(WorkProgress.Caption(read,now.AddSeconds(7),TimeSpan.FromSeconds(3))=="Elapsed 00:07","A completed read has no stale countdown");
         check(WorkProgress.Duration(TimeSpan.FromSeconds(3675))=="1:01:15","Long operations keep an unambiguous elapsed clock");
     }
 }

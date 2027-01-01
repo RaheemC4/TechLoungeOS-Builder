@@ -18,6 +18,11 @@ internal static class IsoVerificationChecks
         var runner=new ProcessRunner(_=>{});
         async Task<string> Verify()=>await runner.PowerShell(IsoMediaVerification.DirectoryScript(exported,manifest));
         var positive=await Verify();
+        check(positive.Contains("100% complete"),"file verification reports checked bytes before the final result");
+        var copy=Path.Combine(folder,"new media");
+        var transfer=await runner.PowerShell("$root="+Policy.Ps(source)+"\n$volume=@([pscustomobject]@{Size=34})\n"+BuildEngine.CopyScript(copy));
+        check(transfer.Contains("99% complete") && File.ReadAllBytes(Path.Combine(copy,@"sources\install.wim")).SequenceEqual(original)
+            && File.Exists(Path.Combine(copy,"empty.txt")),"Robocopy reports aggregate progress and preserves the media tree");
         check(positive.Contains("verified 2 files / 34 bytes.",StringComparison.Ordinal),"actual PowerShell verifies every file, including empty files, through quoted Unicode fixture paths");
         async Task Reject(string expectedMessage,string label)
         {
@@ -37,10 +42,25 @@ internal static class IsoVerificationChecks
         File.WriteAllText(Path.Combine(exported,"PSObject"),"ordinary ISO file with a PowerShell member name");
         File.WriteAllText(manifest,JsonSerializer.Serialize(IsoMediaVerification.Snapshot(source,CancellationToken.None)));
         check((await Verify()).Contains("verified 3 files",StringComparison.Ordinal),"ordinary filenames matching PowerShell members retain their checksum verification");
+        var hidden="école 测试.txt";
+        foreach(var directory in new[]{source,exported})
+        {
+            var path=Path.Combine(directory,hidden);
+            File.WriteAllText(path,"unicode");File.SetAttributes(path,FileAttributes.Hidden);
+        }
+        File.WriteAllText(manifest,JsonSerializer.Serialize(IsoMediaVerification.Snapshot(source,CancellationToken.None),
+            new JsonSerializerOptions{Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping}));
+        check((await Verify()).Contains("verified 4 files",StringComparison.Ordinal),"hidden files with literal UTF-8 names are verified by Windows PowerShell");
+        File.Delete(Path.Combine(source,hidden));File.Delete(Path.Combine(exported,hidden));
         var large=Path.Combine(source,"large.bin");var largeExport=Path.Combine(exported,"large.bin");
-        var bytes=System.Security.Cryptography.RandomNumberGenerator.GetBytes(17<<20);File.WriteAllBytes(large,bytes);File.Copy(large,largeExport);
+        var bytes=System.Security.Cryptography.RandomNumberGenerator.GetBytes((17<<20)+97);File.WriteAllBytes(large,bytes);File.Copy(large,largeExport);
         File.WriteAllText(manifest,JsonSerializer.Serialize(IsoMediaVerification.Snapshot(source,CancellationToken.None)));
-        check((await Verify()).Contains("verified 4 files",StringComparison.Ordinal),"large buffered readback and small/empty files all retain full SHA256 verification");
+        var readback=await Verify();
+        check(readback.Contains("verified 4 files",StringComparison.Ordinal),"large buffered readback and small/empty files all retain full SHA256 verification");
+        var progress=System.Text.RegularExpressions.Regex.Matches(readback,@"(\d+)% complete")
+            .Select(m=>int.Parse(m.Groups[1].Value)).ToArray();
+        check(progress.Length>10 && progress[^1]==100 && progress.SequenceEqual(progress.Distinct().Order()),
+            "Windows PowerShell reports increasing byte progress within a single large file and finishes once");
         using(var changedLarge=new FileStream(largeExport,FileMode.Open,FileAccess.Write,FileShare.None)){changedLarge.Position=(16<<20)+123;changedLarge.WriteByte((byte)(bytes[(16<<20)+123]^1));}
         await Reject("size/checksum verification","one-bit corruption beyond the large-buffer boundary is rejected before publication");
         File.Delete(large);File.Delete(largeExport);File.WriteAllText(manifest,JsonSerializer.Serialize(IsoMediaVerification.Snapshot(source,CancellationToken.None)));
@@ -58,7 +78,9 @@ internal static class IsoVerificationChecks
         File.WriteAllBytes(Path.Combine(source,@"efi\microsoft\boot\efisys.bin"),new byte[2048]);
         var success=Path.Combine(folder,"verified.iso");
         var successful=new FixtureRunner(folder);
-        await IsoExport.Create(successful,source,success,"inert-oscdimg-fixture",_=>{},CancellationToken.None);
+        string? verifiedHash=null;
+        await IsoExport.Create(successful,source,success,"inert-oscdimg-fixture",_=>{},CancellationToken.None,verifiedHash:hash=>verifiedHash=hash);
+        check(verifiedHash==BootableDrive.Hash(success),"parallel full ISO checksum matches the independently reopened verified file");
         var temporary=successful.Commands.Single()[^1];
         check(Path.GetExtension(temporary)==".iso" && temporary!=success &&
             temporary.StartsWith(success+".",StringComparison.Ordinal),
@@ -67,10 +89,11 @@ internal static class IsoVerificationChecks
             "verified export finalises the intended bytes and releases its own temporary ISO and manifest");
         var output=Path.Combine(folder,"must-not-exist.iso");
         var failure=new FixtureRunner(folder,failVerification:true);
-        try{await IsoExport.Create(failure,source,output,"inert-oscdimg-fixture",_=>{},CancellationToken.None);throw new Exception("Failed verification published an ISO");}
+        verifiedHash=null;
+        try{await IsoExport.Create(failure,source,output,"inert-oscdimg-fixture",_=>{},CancellationToken.None,verifiedHash:hash=>verifiedHash=hash);throw new Exception("Failed verification published an ISO");}
         catch(IOException ex) when(ex.Message=="Injected export verification failure")
         {
-            check(!File.Exists(output)&&!Directory.EnumerateFiles(folder,"*.partial*").Any(),"failed post-export verification publishes no final ISO and removes its own partial and manifest");
+            check(verifiedHash==null&&!File.Exists(output)&&!Directory.EnumerateFiles(folder,"*.partial*").Any(),"failed post-export verification publishes no digest or final ISO and removes its own partial and manifest");
         }
     }
 }

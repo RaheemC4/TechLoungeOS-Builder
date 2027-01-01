@@ -42,12 +42,14 @@ static class UpdateChecks
             catch(IOException){check(File.ReadAllText(note)=="retain evidence","failed-update cleanup refuses the root, external folders and non-stage evidence");}
         }
         var old=Path.Combine(fixture,"old.exe");var exe=Path.Combine(published,UpdateTrust.MainExe);var run=new ProcessRunner(_=>{});
+        var autoState=Directory.CreateDirectory(Path.Combine(fixture,"automatic-state")).FullName;
         async Task BuildFixture(string dest,string version)
         {
             var code=dest+".cs";File.WriteAllText(code,"using System.Reflection;[assembly:AssemblyFileVersion(\""+version+"\")]class Fixture {static void Main(string[] args){if(args.Length!=0){System.IO.File.WriteAllText(args[0],\"ready\");System.Threading.Thread.Sleep(-1);}}}");
             await run.Run(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),@"Microsoft.NET\Framework64\v4.0.30319\csc.exe"),["/nologo","/target:winexe","/platform:x64","/out:"+dest,code]);File.Delete(code);
         }
         await BuildFixture(old,"0.1.0.0");await BuildFixture(exe,"0.2.0.0");
+        var autoInstall=Install("automatic");
         var ready=Path.Combine(fixture,"holder-ready.txt");
         var start=new System.Diagnostics.ProcessStartInfo(exe){UseShellExecute=false,CreateNoWindow=true};start.ArgumentList.Add(ready);
         using(var holder=System.Diagnostics.Process.Start(start)??throw new IOException("Fixture process did not start."))
@@ -66,6 +68,8 @@ static class UpdateChecks
                 check(true,"update preflight can exclude its own still-running caller");
                 UpdateCoordinator.EnsureAppClosed(fixture,[System.Diagnostics.Process.GetProcessById(holder.Id)]);
                 check(true,"a copy from another installation does not block this installation");
+                var deferred=await BackgroundCheck.Run(autoInstall,autoState,false,(_,_,_,_)=>throw new Exception("A busy check must not download."),_=>{},CancellationToken.None);
+                check(deferred==("Deferred while Builder is open","0.1.0.0")&&!holder.HasExited,"the background worker defers during a live Builder session without terminating it");
                 holder.Kill();if(!holder.WaitForExit(5000))throw new Exception("Fixture process did not exit.");
                 UpdateCoordinator.EnsureAppClosed(published,[holder]);
                 check(true,"an exited process retained in a snapshot does not block replacement");
@@ -104,6 +108,31 @@ static class UpdateChecks
         {
             var dir=Path.Combine(fixture,name);Directory.CreateDirectory(dir);File.Copy(old,Path.Combine(dir,UpdateTrust.MainExe));File.WriteAllText(Path.Combine(dir,UpdatePackage.Marker),JsonSerializer.Serialize(new{Product=UpdateTrust.Product}));File.WriteAllText(Path.Combine(dir,"user-notes.txt"),"keep user data");return dir;
         }
+        var removed=Path.Combine(fixture,"removed");
+        try
+        {
+            await BackgroundCheck.Run(removed,autoState,false,(_,_,_,_)=>throw new Exception("A removed app must not download."),_=>{},CancellationToken.None);
+            throw new Exception("Expected missing install refusal");
+        }
+        catch(IOException){check(!Directory.Exists(removed),"background checks never reinstall a removed app");}
+        Task<(string Status,string Version)> Automatic(bool fail=false)
+        {
+            return BackgroundCheck.Run(autoInstall,autoState,false,(current,_,_,createStage)=>{
+                if(current>=Version.Parse(m.Version))return Task.FromResult<ReadyUpdate?>(null);
+                var signed=UpdatePackage.VerifyEnvelope(envelope,publicKey,current,26200,DateTimeOffset.UtcNow);
+                var stage=createStage(signed);
+                if(fail){File.WriteAllText(Path.Combine(stage,"package.zip"),"partial");throw new IOException("Interrupted fixture");}
+                UpdatePackage.Extract(package,Path.Combine(stage,"verified"),signed);
+                return Task.FromResult<ReadyUpdate?>(new(signed,stage));
+            },_=>{},CancellationToken.None);
+        }
+        try{await Automatic(true);throw new Exception("Expected interrupted download");}
+        catch(IOException error)when(error.Message=="Interrupted fixture")
+        {
+            check(!Directory.EnumerateFileSystemEntries(autoState).Any()&&UpdatePackage.Hash(Path.Combine(autoInstall,UpdateTrust.MainExe))==UpdatePackage.Hash(old),"failed background download cleans only its stage and retains the installed executable");
+        }
+        check(await Automatic()==("Updated","0.2.0.0")&&File.ReadAllText(Path.Combine(autoInstall,"user-notes.txt"))=="keep user data"&&!Directory.EnumerateFileSystemEntries(autoState).Any(),"background update applies a signed fixture and preserves unrelated files");
+        check(await Automatic()==("Current","0.2.0.0")&&Directory.GetDirectories(autoInstall,".techloungeos-rollback-*").Length==1,"a repeat check leaves the same version alone");
         var installed=Install("installed");UpdateCommit.Apply(installed,extracted,m);
         check(UpdatePackage.Hash(Path.Combine(installed,UpdateTrust.MainExe))==UpdatePackage.Hash(exe)&&File.ReadAllText(Path.Combine(installed,"user-notes.txt"))=="keep user data","in-place update replaces owned files and retains unrelated user files");
         var watchedInstall=Install("journal-reader");FileStream? journalReader=null;

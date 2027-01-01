@@ -37,6 +37,7 @@ public sealed class ProcessRunner(Action<string> log, string? scratchDirectory =
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Interlocked.CompareExchange(ref loggingFailure, ex, null); }
         }
         Write($"> {Path.GetFileName(exe)} " + (info.ArgumentList.Contains("-Command") ? "[PowerShell operation]" : string.Join(" ", info.ArgumentList)));
+        ct.ThrowIfCancellationRequested();
         using var process = Process.Start(info) ?? throw new IOException("Could not start " + exe);
         var elapsed=Stopwatch.StartNew();
         async Task<string> Drain(StreamReader reader)

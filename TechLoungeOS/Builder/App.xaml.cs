@@ -8,6 +8,8 @@ public partial class App : Application
     public App(bool launchMainWindow)=>this.launchMainWindow=launchMainWindow;
     protected override void OnStartup(StartupEventArgs e)
     {
+        using var instance=launchMainWindow?new BuilderWindow("Desktop"):null;
+        if(instance!=null&&!instance.Start()){Shutdown();return;}
         // Update-cache creation belongs to update operations, never ordinary app startup.
         Updates.UpdateCoordinator? startupGate=null;
         try {startupGate=Updates.UpdateCoordinator.Enter(AppContext.BaseDirectory);}
@@ -18,7 +20,10 @@ public partial class App : Application
         base.OnStartup(e);
         if(launchMainWindow)
         {
-            MainWindow=new MainWindow();MainWindow.Show();
+            // A resumed, already prepared USB operation owns its startup checkpoint.
+            MainWindow=e.Args is ["--upgrade-this-pc"]?new PcUpgradeWindow():new MainWindow(e.Args is not ["--resume-usb",_]);
+            MainWindow.Show();
+            instance!.Attach(new System.Windows.Interop.WindowInteropHelper(MainWindow).Handle);
             if(e.Args is ["--resume-usb",var checkpoint])Dispatcher.BeginInvoke(new Action(()=>
             {
                 try{var usb=BootDriveWindow.ResumePrepared(checkpoint);usb.Owner=MainWindow;usb.ShowDialog();}

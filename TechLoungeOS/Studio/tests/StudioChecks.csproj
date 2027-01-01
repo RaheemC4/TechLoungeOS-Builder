@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO"/>
+    <ProjectReference Include="../Studio.csproj"/>
+    <Compile Include="../Updates/InstallRecord.cs;../Updates/DesktopUpdate.cs" Link="Updates/%(Filename)%(Extension)"/>
+  </ItemGroup>
+</Project>

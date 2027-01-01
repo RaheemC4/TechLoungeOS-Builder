@@ -17,34 +17,46 @@ internal static class AppUpdateFeedbackChecks
         var window=new MainWindow(false);
         var previousContext=SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
-        var button=(Button)window.FindName("CheckUpdatesButton");
-        var label=(TextBlock)window.FindName("CheckUpdatesLabel");
+        var button=(Button)window.FindName("BuilderHelp");
+        var overlay=(FrameworkElement)window.FindName("StartupOverlay");
+        var shell=(FrameworkElement)window.FindName("Shell");
         var feedback=(TextBlock)window.FindName("UpdateFeedback");
-        var details=(TextBlock)window.FindName("UpdateMessage");
         var status=(TextBlock)window.FindName("Status");
         try
         {
             var pending=new TaskCompletionSource<ReadyUpdate?>();
-            var operation=window.CheckUpdates(true,_=>pending.Task);
-            Require(button.IsEnabled && label.Text=="Check for updates" && feedback.Text=="Checking for app updates…","Immediate checking feedback keeps the button label and appearance stable");
-            Wait(window.CheckUpdates(true,_=>throw new Exception("Duplicate request started")));
+            var operation=window.CheckUpdates(_=>pending.Task);
+            Require(!shell.IsEnabled && overlay.Visibility==Visibility.Visible && !button.IsEnabled,"Immediate startup lock before checking");
+            Snapshot("opening");
+            Wait(window.CheckUpdates(_=>throw new Exception("Duplicate request started")));
             pending.SetResult(null);Wait(operation);
-            Require(button.IsEnabled && label.Text=="Check for updates" && feedback.Text=="You’re up to date" && details.Text.Contains(AppUpdates.CurrentVersion.ToString()),"Current version feedback and restored action");
-            Snapshot("up-to-date");
+            Require(shell.IsEnabled && overlay.Visibility==Visibility.Collapsed,"Current version restores the workspace");
             using var client=new HttpClient(new NoRelease());
             var updates=new AppUpdates(client);
-            Wait(window.CheckUpdates(true,ct=>updates.Check(AppUpdates.CurrentVersion,ct)));
-            Require(feedback.Text=="No app updates available" && details.Text.Contains("You can still customise ISOs") && !details.Text.Contains("up to date"),"Unpublished release must not claim latest version");
-            Snapshot("no-public-release");
-            Wait(window.CheckUpdates(true,_=>Task.FromException<ReadyUpdate?>(new IOException("inert offline fixture"))));
-            Require(feedback.Text=="Couldn’t check for updates" && details.Text.Contains("inert offline fixture") && button.IsEnabled,"Failure remains visible and retryable");
-            Wait(window.CheckUpdates(true,_=>Task.FromCanceled<ReadyUpdate?>(new CancellationToken(true))));
-            Require(feedback.Text=="Check cancelled" && button.IsEnabled,"Cancellation restores action");
+            Wait(window.CheckUpdates(ct=>updates.Check(AppUpdates.CurrentVersion,ct)));
+            Require(shell.IsEnabled && !status.Text.Contains("up to date"),"Unpublished release does not claim a successful update");
+            Wait(window.CheckUpdates(_=>Task.FromException<ReadyUpdate?>(new IOException("inert offline fixture"))));
+            Require(status.Text.Contains("couldn’t update") && shell.IsEnabled,"Failed check leaves the app usable");
+            Wait(window.CheckUpdates(_=>Task.FromCanceled<ReadyUpdate?>(new CancellationToken(true))));
+            Require(shell.IsEnabled && overlay.Visibility==Visibility.Collapsed,"Cancelled check releases controls");
+            var release=new ReadyUpdate(new UpdateManifest("fixture","99.0.0.0","stable","x64",22000,DateTimeOffset.UtcNow,"",0,"",[]),"inert");
+            bool restarted=false;
+            Wait(window.CheckUpdates(_=>Task.FromResult<ReadyUpdate?>(release),(update,restart)=>{
+                restarted=update==release && restart && !shell.IsEnabled && overlay.Visibility==Visibility.Visible;
+            }));
+            Require(restarted,"Verified newer version passes restart to the updater while the window stays locked");
+            bool launched=false;
+            Wait(window.CheckUpdates(_=>Task.FromResult<ReadyUpdate?>(release with{Manifest=release.Manifest with{Version="0.0.0.1"}}),(_,_)=>launched=true));
+            Require(!launched && shell.IsEnabled,"Older versions cannot trigger a restart loop");
             typeof(MainWindow).GetMethod("SetBusy",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(window,[true]);
             status.Text="Building your ISO…";
-            Wait(window.CheckUpdates(true,_=>Task.FromResult<ReadyUpdate?>(null)));
-            Require(status.Text=="Building your ISO…" && feedback.Text=="You’re up to date","App check does not overwrite an active media operation");
+            Wait(window.CheckUpdates(_=>{launched=true;return Task.FromResult<ReadyUpdate?>(null);}));
+            Require(!launched && status.Text=="Building your ISO…","No app check while building");
             typeof(MainWindow).GetMethod("SetBusy",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(window,[false]);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(!shell.IsEnabled && ((FrameworkElement)window.FindName("HelpOverlay")).Visibility==Visibility.Visible,"Help opens above the workspace");
+            ((Button)window.FindName("CloseHelp")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(shell.IsEnabled,"Closing help restores controls");
             const string raw="[{\"ImageIndex\":1,\"Architecture\":\"9\",\"ImageName\":\"Windows 11 Pro\"}]";
             typeof(MainWindow).GetMethod("Write",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(window,[raw]);
             status.Text="Found 1 Windows edition. Choose one to customise.";Pump();
@@ -68,35 +80,16 @@ internal static class AppUpdateFeedbackChecks
             var slot=(FrameworkElement)window.FindName("UpdateFeedbackSlot");
             var outgoing=(TextBlock)window.FindName("PreviousUpdateFeedback");
             var icon=(TextBlock)window.FindName("UpdateCheckIcon");
-            var origin=button.TranslatePoint(new Point(),(UIElement)window.Content);
-            var width=button.ActualWidth;var height=slot.ActualHeight;
-            var watch=System.Diagnostics.Stopwatch.StartNew();
-            var task=window.CheckUpdates(true,_=>Task.FromException<ReadyUpdate?>(new IOException("instant failure motion fixture")));
-            Wait(Task.Delay(230));
-            Require(!task.IsCompleted && feedback.Text=="Checking for app updates…" && label.Text=="Check for updates","Even instant failures retain a readable checking state and fixed action text");
-            Require(button.TranslatePoint(new Point(),(UIElement)window.Content)==origin && button.ActualWidth==width && slot.ActualHeight==height,"Checking does not shift or resize the action or feedback slot");
+            var wait=new TaskCompletionSource<ReadyUpdate?>();
+            var operation=window.CheckUpdates(_=>wait.Task);
+            Wait(Task.Delay(240));
+            Require(overlay.IsVisible && slot.ActualHeight>0 && !shell.IsEnabled,"Visible startup panel blocks the workspace");
             var animated=SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
-            Require(((RotateTransform)icon.RenderTransform).HasAnimatedProperties==animated,"Checking icon respects Windows animation/high contrast preferences");
-            Wait(task);
-            Require(watch.ElapsedMilliseconds>=340 && feedback.Text=="Couldn’t check for updates","The final result replaces checking after the minimum readable interval");
-            if(animated)
-            {
-                Require(feedback.HasAnimatedProperties && outgoing.HasAnimatedProperties,"Result uses a real WPF crossfade");
-                for(int i=0;i<5;i++)
-                {
-                    var content=(FrameworkElement)window.Content;content.UpdateLayout();
-                    var frame=new RenderTargetBitmap((int)content.ActualWidth,58,96,96,PixelFormats.Pbgra32);frame.Render(content);
-                    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(frame));
-                    using(var stream=File.Create(Path.Combine(folder,$"transition-{i}.png")))png.Save(stream);
-                    Require(Math.Abs(feedback.Opacity+outgoing.Opacity-1)<.06,"Crossfade retains combined opacity without a blank frame");
-                    Wait(Task.Delay(55));
-                }
-            }
-            Wait(Task.Delay(220));
-            Require(feedback.Opacity==1 && outgoing.Opacity==0 && !((RotateTransform)icon.RenderTransform).HasAnimatedProperties,"Feedback settles fully visible and the loading animation stops");
-            var hiddenCopy=feedback.Text;
-            window.Hide();Wait(window.CheckUpdates(true,_=>Task.FromException<ReadyUpdate?>(new IOException("same error"))));
-            Require(feedback.Text==hiddenCopy && feedback.Opacity==1,"Repeating the same error does not leave the text dimmed");
+            Require(((RotateTransform)icon.RenderTransform).HasAnimatedProperties==animated,"Update motion respects Windows preferences");
+            window.Close();Require(window.IsVisible,"Closing is blocked while the startup operation owns the window");
+            wait.SetResult(null);Wait(operation);Wait(Task.Delay(230));
+            Require(!overlay.IsVisible && shell.IsEnabled && !((RotateTransform)icon.RenderTransform).HasAnimatedProperties,"Animation and lock stop together");
+            window.Hide();
         }
 
         void CheckRegionalSearch()
@@ -130,9 +123,8 @@ internal static class AppUpdateFeedbackChecks
                 window.Width=size.Width;window.Height=size.Height;
                 var content=(FrameworkElement)window.Content;
                 content.Measure(size);content.Arrange(new Rect(size));content.UpdateLayout();Pump();
-                Require(button.ActualHeight<=32 && button.ActualWidth<185,"Compact update action");
                 var point=feedback.TranslatePoint(new Point(),content);
-                Require(point.X>=0 && point.Y>=0 && point.X+feedback.ActualWidth<=size.Width && point.Y+feedback.ActualHeight<=58,"Persistent result fits the header");
+                Require(point.X>=0 && point.Y>=0 && point.X+feedback.ActualWidth<=size.Width && point.Y+feedback.ActualHeight<=size.Height,"Startup status fits the window");
                 var image=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,PixelFormats.Pbgra32);image.Render(content);
                 var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
                 using var stream=File.Create(Path.Combine(folder,$"{name}-{size.Width}x{size.Height}.png"));png.Save(stream);

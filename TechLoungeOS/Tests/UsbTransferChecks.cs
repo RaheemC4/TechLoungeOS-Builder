@@ -41,5 +41,9 @@ internal static class UsbTransferChecks
             "Empty media files retain their standard SHA256");
         check(new UsbTransferProgress(false,6_500_000_000,13_000_000_000).Percent==50&&new UsbTransferProgress(true,13_000_000_000,13_000_000_000).Percent==100,
             "USB progress uses actual byte totals for copying and independent verification");
+        check(!new UsbTransferProgress(false,999,1000).Caption.Contains("100%") &&
+            new UsbTransferProgress(false,1000,1000).Caption.Contains("Starting verification") &&
+            new UsbTransferProgress(true,1000,1000).Caption.Contains("Finishing USB checks"),
+            "USB captions reserve completion for readback and final device checks");
     }
 }

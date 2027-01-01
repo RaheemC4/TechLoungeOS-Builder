@@ -1,3 +1,310 @@
+## Builder 0.2.4 • 1 January 2027 • Timed export and fresh installation
+
+**Passed on this configuration.** The timed Save ISO run updated Windows 11 IoT Enterprise COMPACT from 26200.9457 to 26300.9725. The full export took 18m 46.6s. The source checksum stayed unchanged, the 21 recorded changes matched the approved preservation report and the workspace was cleaned up. A separate check of the finished image verified all 134 installation inputs.
+
+| Item | SHA-256 |
+| --- | --- |
+| Source ISO | `1784e5fd9cae707647efa97b09071c85aff28791a9eb5a9f6e73fbce2a962adc` |
+| Test ISO, 18,670,741,504 bytes | `3db55f0741ab05882c3d4e8b79413b132f6d6e616b62189800cfddc149a60f77` |
+| [Public x64 installer](https://github.com/RaheemC4/TechLoungeOS-Builder/releases/tag/v0.2.4) | `fb2dcc9c305dfc196cf430e315cb126bbb36aff6e1c961660806921997e5184c` |
+
+Only Builder is distributed. The Windows images identify this specific test.
+
+### Installation and restarts
+
+- A fresh offline QEMU guest with four virtual CPUs, 2 GiB RAM and a blank 128 GiB disk completed both Windows restarts and signed in automatically. The desktop appeared within 7m 54s of choosing the disk.
+- First sign-in completed **29 of 29 steps** in **17m 11s** with no retries. The final restart returned to the desktop within **26m 16s** of choosing the disk, including time spent checking the restart prompt. Setup stayed closed and the pending restart cleared.
+- Post-restart checks covered all six machine installers, 15 runtime receipts and eight package registrations. Checks included Edge, TechLoungeTweaks, HatchZip, Shiftd, Microsoft 365 x64, Word, Excel and PowerPoint. The required Store and Xbox packages, Notepad and Snipping Tool were registered.
+- The approved offline scanner was the only file in the checked Defender folder. The monitored antivirus services and drivers remained absent on this image.
+- Physical USB hardware, online activation, every app launch, additional optional apps and other modified images remain unverified by this run.
+
+### Focused checks
+
+274 checks passed across build performance (36), desktop setup (47), ISO verification (25), Windows image updates (72), build progress (18), desktop progress (39), app installation and removal (31) and app updates (6). The public installer is unsigned. Check the published download against SHA256SUMS.txt.
+
+[Full timing comparison](PERFORMANCE.md) · [Compatibility limits](COMPATIBILITY.md)
+
+### Earlier comparison run
+
+## 1 January 2027 | COMPACT 26H2 fresh installation passed
+
+* Installed the 17,601,814,528-byte image from the 16 December report on a blank 128 GiB virtual disk. Its SHA-256 matched before the run and after cleanup. The isolated VM had four cores, 2 GiB RAM and no network. Both automatic restarts reached Windows Boot Manager. A local account with a blank password signed in automatically. Both navigation files opened and parsed, with Windows setup flags clear.
+* The first desktop appeared about 7 minutes 37 seconds after disk selection. First-sign-in setup reported 19 minutes 22 seconds. After selecting Restart now, the desktop returned about 28 minutes after disk selection, including time to check the prompt. The new boot time cleared the pending restart and setup stayed closed. The earlier 22 minute 50 second ISO export is separate.
+* After the restart, 29 of 29 planned steps, six of six machine installers, 15 runtime receipts and all eight required package registrations passed. Checks covered Edge, HatchZip, Shiftd, TechLoungeTweaks, Microsoft 365 x64 registration and Word, Excel and PowerPoint files. The Applications folder showed their shortcuts. The optional Tweaks update check was offline and the bundled version installed. The only file found under the checked Defender folder was the approved offline scanner. The checked antivirus services and network inspection driver stayed absent.
+* The 18 December run stopped during Office under host memory pressure. The first 1 January preflight stopped before creating a disk. The completed retry recorded no host low-memory events or VM disk errors. After normal shutdown and verification of the closed disk, deleting only the temporary disk recovered 44.929 GiB. Local evidence is in fresh15/Installation-3.md and logs/fresh15full.serial.
+
+## 16 December 2026 | COMPACT 26H2 installation
+
+* The corrected ISO passed its timed export and readback in 22 minutes 50.322 seconds, including 196.1 seconds saving Windows and 99.5 seconds closing it. The 15-minute target remains open. The original ISO was unchanged. The test image contains 17,601,814,528 bytes, SHA-256 `9DA242F3EB7EF1567FAB451464F551E8517A1E4BFB06F2A53A41052F1B919BB4`. All 21 update differences matched the reviewed record. Builder cleaned up the workspace.
+* Independent checks verified 133 input hashes, the boot wizard, both first-sign-in launchers and the lock-screen helper. The 29 planned steps matched 29 separate PowerShell commands. The default profile retained 98 Type then Name Explorer views in 45 templates. FileItemAPIs had no override before or after servicing.
+* The fresh offline four-core VM used 4 GiB RAM and a blank 128 GiB virtual disk. On the booted ISO, mismatched passwords blocked Continue and matching entries enabled it. Clearing the password hid confirmation. Using an automatically named PC and a passwordless local test account, Windows restarted twice and reached the desktop in about 6 minutes 50 seconds from disk selection with no manual repair. Windows reported IoT Enterprise 26300.9725, four processors, OOBE and setup flags clear and Explorer running. Both original navigation files opened and parsed through the new account’s Windows Storage query.
+* This attempt stopped during Office and is an incomplete installation. Before interruption, 20 of 29 user steps, 5 of 6 machine installers, all 15 runtime receipts and eight healthy Store/Xbox packages were confirmed. Edge, HatchZip, Shiftd, TechLoungeTweaks, Word, Excel and PowerPoint were present. Office x64 had registered but had no completion receipt. At 00:03:39 UTC the host recorded event 2004 with only 253.7 MiB of commit headroom. QEMU exited six seconds later with 0xC0000005. The timing is consistent with memory pressure, without proving the cause of the access violation. The interrupted virtual disk had inconsistent cluster counts. Only that disk was discarded, recovering 42.61 GiB. The verified ISO and reports were retained.
+
+## 15 December 2026 | Local validation
+
+### Fresh COMPACT 26H2 export with the updated account wizard
+
+* The new export passed in 24 minutes 6.799 seconds, including reopening the saved ISO as Windows 11 IoT Enterprise COMPACT 10.0.26300.9725. The input was edition 1 of build 26200.9457. Its SHA-256 matched before and after export. The new ISO contains 17,601,763,328 bytes and has SHA-256 `0410A4BAF5426EF6FC0AF105EC82C50828A366C974D79E8121A470CE22EA64CE`. The 21 preservation differences were byte-identical to the reviewed result. The temporary build workspace was removed and the diagnostic archive retained.
+* Saving and closing the Windows image took 321.0 seconds. Creating the ISO took 111.7 seconds. Both were slower than the previous 16 minute 54 second run. The new run used a different workspace drive while the PC was in use. The comparison does not isolate the cause of the slowdown.
+* WinGet could not retrieve the eight Store products. The fallback obtained all eight from the Microsoft catalogue. The independent reader initially failed to resolve a volume GUID path. Using the read-only device path for the same mount recovered the boot wizard, both desktop launcher copies, 28 setup steps and six machine installers. Hashes matched for 133 inputs, including 21 Office files. The test image was detached.
+* This image failed the fresh four-core test. Windows entered recovery during initial setup after two normal restarts. The guest reported five CloudExperienceHost navigation errors with HRESULT 0x80070057. Its default profile overrode 116 views in 46 templates. The source profile had no overrides. The failing folder query worked as SYSTEM but failed as the setup user and the new desktop user. Isolating the views and reintroducing the sort on FileItemAPIs view {82ba0782-5b7a-4569-b5d7-ec83085f08cc} reproduced the failure. Excluding that template restored access to navigation.json and uriRules.json while keeping Type then Name in Explorer.
+* The desktop was reached with manual intervention in this diagnostic guest. All six machine installers, 15 runtime receipts, eight registered packages, Edge, HatchZip, Shiftd, TechLoungeTweaks and Microsoft 365 x64 were present. Only 24 of 28 planned user steps finished at first. The next boot reached 25 when Gaming Services was available. Two graphics checks had been absorbed into the preceding PowerShell command. The lock screen still showed Spotlight. Setting Picture mode in this guest restored the intended image, which Windows re-encoded without changing its pixels. Both guest sessions shut down normally. Removing the closed failed disk and test ISO recovered 59.47 GiB. The original download and logs were retained.
+* The corrected build passed 290 targeted assertions across account answers, build progress, restart notices, runtime support, desktop setup, app selection, graphics, desktop preferences and appearance. The compiled WPF caption check also passed. Focused tests cover one changed pixel, missing and disabled services, delayed service registration, independent graphics commands, preserving unrelated preferences, and a missing selected step hidden by an unrelated receipt. These are separate from the new installation test.
+
+### Account entry and confirmation
+
+* Reproduced the old one-pixel caret, immediately clickable Continue on different passwords and stale confirmation after clearing Password. The previous handoff still rejected unequal entries. Repeated the same checks after the change. The native cursor was two pixels wide at normal scale and alternated between visible and hidden in a private Windows desktop. The empty field prompts disappeared on focus and returned after leaving an empty box.
+* Passed the four native self-check modes, 123 interactive assertions with test input at eight resolutions from 640 × 480 to 3840 × 2160, compiled caption checks, 31 installer checks and 1,220 Builder checks. Cases included blank and mismatched passwords, changing a matched password, repeat edits, Tab and Shift+Tab, Back and the Windows Hello requirement. The desktop recording used the compiled wizard with scripted clicks and example data. It decoded as 540 frames at 30 fps. The recording stops at the desktop preview boundary.
+* Verified the embedded wizard in the local 310-file installer against the tested executable by SHA-256. A four-core, 4 GiB WinPE guest booted the existing ISO and ran that executable from a separate read-only test disc. At 1280 × 800, the guest showed the empty prompts, focused the missing username, blocked a click with unequal passwords, enabled Continue after correction, removed confirmation on clearing, and required a password only with Hello selected. Going Back and reopening the form retained the independent PC name. No hard disk, network or physical USB device was attached. The test stopped before deployment.
+* The guest shut down normally with exit code 0. The launcher reported a stream finalisation warning on exit. No VM process or image lock remained. Automatic approval review blocked deletion of the 1,738,752-byte test disc. No space was reclaimed by that attempt. The guarded cleanup preview passed in Windows PowerShell and PowerShell 7. Host free space at the end was about 89.49 GiB on C and 961.75 GiB on D. No new Windows installation ISO or virtual hard disk was built.
+
+### Boot wizard and motion
+
+The native build passed the hidden form, motion, handoff and layout checks. The form checks cover staying on Cancel when Enter repeats, leaving a power confirmation, keeping typed account details, switching panels with animation disabled and clearing an inline validation error. A separate render harness checked field and pointer alignment at 640 × 480, 800 × 600, 1024 × 768, 1280 × 800, 1366 × 768, 1920 × 1080, 2560 × 1440 and 3840 × 2160. It drew the native child controls and a high contrast fixture offscreen.
+
+The first PNG previews kept undefined alpha from Windows drawing. Pixel alpha ranged from 0 to 255, which made the background and lettering transparent in some viewers. The native compact export now sets all 480,000 pixels opaque. The replacement PNGs use RGB24. The 24-second H.264 walkthrough used the actual renderer and test input with four sample tools and a simulated final handoff. It produced 720 frames at 1280 × 800. Mean drawing time was 6.95 ms in the offscreen desktop harness. This does not measure guest performance. The separate ambient renderer changed 227,443 of 230,400 pixels over ten seconds and drew 150 frames in 156 ms.
+
+In a separate four-core 4 GiB VM without a hard disk or network, the existing ISO booted WinPE. The new wizard ran from a second read-only CD. Real clicks exercised the account form, blank username, Windows Hello, both pages of the 21 image utilities, More, About, cancelling Restart with Escape, retaining account entries, opening Explorer++ through Files and shutting down the guest using Power. The VM exited normally. The final shorter validation text and two-line utility labels were added after this run and checked offscreen. This was a test of the interface only.
+
+The installer, uninstaller and desktop setup previews used real controls with simulated work. Hidden first-login tests covered step counts, success with a delayed completion signal, retry, duplicate clicks, activity, minimising and restoring. Initial testing caught a hidden animation timer and a compact-layout mismatch. Both were fixed before the final run. The full engine suite reported 1,220 passes with no host servicing. The subsequent storage guard stopped further large tests when C fell below 100 GiB. The installer archive was read back in memory and the embedded engine contained the exact boot program with SHA-256 `E2539D60EB0F009856B5F295116D01280E0A68EA5929986108B0320B3A403AE6`.
+
+### Windows restart investigation
+
+The 16m 54s image predates the motion and wizard changes. A four-core install with a blank test password also reached the initial Windows restart error before the desktop or Builder’s first sign-in work. Two attempts in the Windows Runtime trace recorded 0x80070057 for unsupported folder query options within five milliseconds of the AppHost navigation failures. The events came from different processes. Their timing does not establish the cause. Reading the folder outside CloudExperienceHost succeeded. Retrying with 6 GiB and temporarily stopping Windows Search in the disposable guest did not resolve the error. No host service or image policy was changed.
+
+The guest shut down normally. Automatic review blocked direct removal of its temporary disk. The user ran the verified cleanup script. The receipt records 1,031,491,293,184 bytes free before removal and 1,062,486,679,552 after it, recovering 28.87 GiB. No VM is running. Windows first login, all applications and a sub-15-minute export remain unverified.
+
+### Builder install and uninstall
+
+The local x64 setup EXE contains 310 files, including the uninstaller and font notices. Its SHA-256 is `7C3FE7B67D6BCD66CCC69D1955567B86FBBD96E7B3F66E69BDA28C7A93455665`. On the test drive the package held 764,366,043 bytes of file content. Rounding each file to the drive’s allocation unit gave 765,018,112 bytes. The test read real free space on C and D. Fixtures covered exactly enough space, one byte short and 128 MiB free. Only shortfalls changed the free-space colour and added a space warning. An exact fit cleared the warning.
+
+All 31 installer checks passed with the embedded package and a separate registry key and Start folder. The tests installed to a Unicode path, compared every installed hash, checked the quoted removal command, preserved an existing shortcut, verified cancellation and exercised both removal paths. A locked file stopped deletion before the first app file was removed. An edited notice and unrelated ISO remained. A clean installation and removal through the offscreen WPF buttons left no managed files, shortcut or test registration. A simulated copy failure rolled back the partial folder.
+
+An early test invoked a button outside WPF event dispatch. The test process stopped, leaving 17 partial test files. Their contents were matched against the package before removal, recovering 2,871,296 bytes. The corrected harness dispatches the click through WPF. It waits for child layout to settle before rendering and checks button bounds, including the compact 460 by 410 view at 150% scale. The compiled WPF copy check also passed.
+
+Both packaged launchers opened and closed on a separate Windows desktop. The removal launcher had no registered production installation. Windows Settings removal, the native folder picker, screen readers and a fresh Windows profile were not exercised end to end. No live installation, scheduled task or real Start shortcut was changed. The six local update fixtures covered a changed destination, updating the registered folder, updating the removal inventory, preserving a changed file, cancelling a queued update after removal and the old unregistered package format.
+
+The hidden desktop returned an empty screen capture. A separate 150% offscreen render loaded the final setup executable directly and displayed the existing-copy notice, a new folder, the exact allocation, live free space on C and enabled Install. The real installation was left intact.
+
+### Windows image metadata
+
+A normal mount and the reviewed 26H2 upgrade passed servicing and preservation. The run stopped at 14m 23.83s during the WIM metadata check. The workspace was automatically removed and no ISO was published. A one-file disposable WIM reproduced the same exception with the compiled engine. Independent XML readback showed the intended changes to both Setup descriptions and an automatic change to LASTMODIFICATIONTIME.
+
+The writer now closes the image and opens it again read-only. It accepts the two hexadecimal modification-time fields that Windows rewrites and compares the remaining image XML, including the creation time. A native regression test writes metadata through Windows, verifies the WIM with wimlib, and reads back the release, build and author notes. A different edition name and a malformed timestamp both fail verification.
+
+### Timed export and readback
+
+The next plain COMPACT export finished in 23m 16.94s, including automatic workspace removal and reopening the ISO as a source. The test checked 1,115 files (17,597,147,450 bytes). The SHA-256 of the original ISO stayed the same. The three update packages matched the approved plan, and all 21 preservation differences matched the reviewed comparison with no extra changes. Windows Setup's two descriptions identified 26H2 build 26300.9725 and retained the source notes.
+
+The two launcher copies in the saved image matched the binary used for this run. The image also contained both font licences and 28 distinct setup steps. This run used the SATA drive for temporary files. It predates the final activity, timer, file-lock and workspace changes. Reading a step from the image does not establish that it completed at first sign-in.
+
+After the automatic cleanup request was blocked, the user ran the guarded cleanup script. It verified the SHA-256 and removed only the old disposable ISO, freeing 17,603,444,736 bytes. The original and the earlier reference image remained in place.
+
+The new run used the NVMe workspace and included the revised desktop setup window and retry logic. It passed in 16m 54.13s. Builder verified 1,115 files (17,597,094,344 bytes), removed the temporary workspace and reopened the 17,603,391,488-byte ISO as plain COMPACT index 1, build 26300.9725. The post-run comparison confirmed the same 21 reviewed differences with no extras. The original hash was unchanged. Both images were dismounted.
+
+The ISO SHA-256 was `68C5B212BA00BBC55EEAC355F8540D7174DF4AD0898DA20EDEE7AD0F5F732224`. Read-only extraction confirmed the two setup launchers matched the current packaged FirstLogin.exe, the two font licences were present and all 28 setup step identifiers were unique. Windows Setup displayed the corrected 26H2 version and source notes when booted in the four-core UEFI guest.
+
+### Setup and USB diagnostics
+
+The 16m 54s ISO booted with four virtual CPUs. The first attempt ended under host memory pressure. In the second attempt Windows installed build 26300.9725 with a non-empty test password, then stopped at the Windows restart screen during initial setup. CloudExperienceHost reported an AppHost 127 navigation failure involving a Windows.Storage.StorageFile query. The trace did not establish which file or dependency caused the failure. The desktop launcher had not started. Office completion, an interactive desktop and the full first-login flow remain unverified. The host recorded another low-memory event during diagnostics. The VM is closed. Checks for open handles and backing files preceded removal of the two disposable disks, recovering 80.92 GiB. The test ISO was retained for diagnosis.
+
+The previous 26m 29s plain COMPACT export booted under UEFI in an isolated four-core guest. The branded setup wizard passed the selected account to Windows Setup, which installed the image. Setup displayed the source release in its description even though the installed version was 26300.9725. The first sign-in attempt with an empty password restarted in CloudExperienceHost. The recorded application event was an unhandled exception with no detailed error. Creating the local account and reaching the correct Windows build did not establish a successful first sign-in.
+
+The first USB test used a 32,000,000,000-byte virtual device on the same guest. The harness copied the finished ISO's 1,115 files, compared their checksums, and restored the completed build state for the real USB engine. Two early runs ended under host memory pressure. The next run recovered an interrupted split, checked its original WIM and prepared the files. Windows rejected Clear-Disk on the empty RAW device with StorageWMI error 41000. The regression fixture now reproduces that rejection.
+
+The revised engine initialised the blank virtual USB, created the FAT32 and NTFS volumes, wrote 1,115 data files (16,832,567,672 bytes) and passed the readback and final device checks. The VM firmware booted that USB. TechLoungeOS setup found the Windows image on the data partition and launched Windows Setup. The guest saw only its disposable 128 GiB system disk and this virtual USB. The harness used the engine directly, before the final progress changes. No physical USB or host disk was selected.
+
+Windows also installed from the virtual USB with a non-empty temporary password. At first sign-in it reached the same restart screen as the ISO. Windows 26300.9725 and the local account were present. Windows Recovery Environment was enabled. CloudExperienceHost recorded an unhandled exception immediately after loading the OOBE discovery path. AppHost recorded the navigation promise failure. Retrying after changing only the guest system locale to en-US did not resolve it. This occurred before the desktop launcher could start. The earlier direct image deployment reached a desktop through a different installation route. Neither a bootable USB nor the direct image test establishes that the complete Windows Setup flow passed.
+
+### Local checks
+
+The .NET Framework first-sign-in window ran offscreen with inert workers at 100% logical sizing and 150% system scaling. The first DPI-aware run exposed clipping and a follow-up check caught overlap in a forced physical-size fixture. The final window sizes its text, controls and artwork against the same screen DPI. The actual minimum layout of 460 by 410 logical pixels kept the restart actions visible and separate. The user can close with Later. No restart command, host installer or elevation was invoked by these checks.
+
+The Activity regression exposed black-on-dark text, a missing final log entry and a clipped timer at 100% scaling. The corrected builds passed both sizes. Checks covered three short messages without a scrollbar, a wrapped long log, mouse wheel input, dragging to the end, preserving reading position as new lines arrive, and the minimum window size. The Office failure shown in these UI captures is deliberate test data. A separate Windows PowerShell check held a real file open, released it at the first backoff and verified that the retry produced the expected SHA-256.
+
+Rendered and checked preparation, 3 of 5 complete (60%), activity and return, 99% before completion, failure, retry, completion and restart. The receipt tests included a stale status, malformed JSON, double retry, hidden work and a settled progress timer. The default-user Startup copy and ProgramData copy matched the helper. The staged binaries include the Builder icon and both private typefaces. Offscreen tests do not establish fresh-install success, physical monitor transitions or screen-reader behaviour.
+
+The core suite passed 1,220 tests without host servicing. Separate suites passed 101 USB, 35 performance, 41 desktop setup, 55 upgrade, 72 image update and 48 migration checks. Counts overlap. USB cases cover capacity boundaries, a one-byte shortfall, conflicting RAW partitions, read-lock release and byte progress.
+
+The offscreen desktop test opened the real source ISO, checked for updates on both editions and reselected the current edition. The update choice survived reselection. An independent progress fixture showed 10% overall and 4% for Mounting image, stage 6 of 10, at the smaller window size. No physical drive was erased.
+
+### Live UK download
+
+The separate desktop download test saved, verified and opened a fresh 7,163,027,456-byte English UK Windows 11 26H2 ISO in 2m 21.48s. All seven editions reported 26300.9457. The live update check offered 26300.10253. Add and Undo both passed. This tested selection only. The COMPACT export used the separately reviewed 26300.9725 packages. After confirming the test download was closed and its SHA-256 matched, cleanup recovered 7,163,027,456 bytes.
+
+## 14 December 2026 | Local Builder 0.2.3, plain COMPACT
+
+### Timed 26H2 desktop export with faster saving
+
+The same plain COMPACT ISO and target passed in **19m 50.121s**. The real elevated worker selected the NVMe workspace and saved the ISO on the SATA SSD. The first full scan and Microsoft package checks overlapped. All three health scans and the checked DISM commit passed. Builder reopened a single x64 IoT Enterprise COMPACT edition at 26300.9725 without an update fallback or cleanup warning. See [timings by stage](PERFORMANCE.md).
+
+Full readback verified 1,115 files containing 17,439,358,111 bytes. The 17,445,656,576-byte ISO had SHA-256 `970D4C568660BA96ECC27BA33F282FA74CECFB0B30FB897C5551934E4329E27C`. The original ISO checksum was unchanged. The workspace was removed, both images were detached and all 49 diagnostic entries were readable. The app, feature, service, staged configuration and before/after update inventories matched the previous export byte for byte as JSON text. All 21 update differences matched the reviewed VM evidence. This export was neither booted nor written to USB.
+
+Afterward the drive ranking calculation was tested with the live inventory and simulated space limits. The final build passed 1,195 core tests, 29 performance checks, 48 migration checks, 72 image update checks and 53 feature upgrade checks. Suites overlap. Desktop checks passed 36 progress and workspace cases and 43 real-source UI cases. The UI tests use a simulated declined administrator request and a read-only drive inventory. They do not repeat the timed Windows build.
+
+An extra read-only check outside the timer verified the XPRESS installation image, including its integrity table and file data, in 122.60 seconds. The first reader invocation could not resolve the volume GUID path and closed its mount. The normal drive-letter mount succeeded and was detached. The image listed 167,938 files. All 307 local desktop files matched the final package and the Start menu had one Builder shortcut.
+
+Cleanup removed only the verified benchmark ISO after confirming the saved file identity, an exclusive open, no attached image and no guest or backing image. Free space on D increased by 17,445,658,624 bytes. The earlier smaller 26H2 export, original download, logs and test records remain.
+
+### Windows servicing and first boot
+
+The source was Windows 11 IoT Enterprise COMPACT x64, index 1, 26200.9457. Its multi-edition installation image had SHA-256 `3984797449ED28BE82A5FF997B98B5050D6BDA2BAFE094476F7FDECDF0F4AB85`. On an isolated virtual disk, Windows servicing reached 26200.9725 and then 26300.9725. Both component store scans passed. The 11 provisioned packages, 47 top-level system app directories and all 136 existing feature states matched. The new camera feature was disabled. The existing 19 reviewed service transitions still apply.
+
+Both the original and the updated installations reached a desktop and restarted cleanly in separate offline, four-core VM runs with 6 GiB RAM. Two service checks per installation found Event Log running and WinDefend, WdNisSvc and WdNisDrv absent. The only new file under the previously absent Windows Defender folder was `Offline\OfflineScannerShell.exe` (634,208 bytes). WdFilter was present and MDCoreSvc was stopped with startup errors on both. The Defender management provider was unavailable. Service checks and the file inventory support this finding.
+
+Windows registered the existing File Explorer capabilities under MicrosoftWindows.60909653.Filons. The three application IDs and 18 activation classes matched the original File Explorer manifest. After accounting for local identifiers and package versions, the firewall inventory increased from 448 to 449 rules. The added rule permits outbound traffic for that package. This change and the scanner were approved for this exact update. Checks covered default profile choices, policies, startup settings and 54 game profiles. Generated registry data, some runtime state and two CPU-Z files differed. The comparison cannot establish that every possible tweak is identical.
+
+### Builder verification
+
+The local package passed 16 replay checks against the original installation image, recorded offline inventories and a reconstructed directory tree with matching scanner and manifest bytes. Negative cases included a different image index, missing proof, an unknown package sequence, source or target policy changes, and extra payloads or system applications. The signed package, version, component, service, profile and health checks remain active.
+
+The core suite passed 1,183 checks. Separate runs passed 48 migration, 64 image update and 53 feature upgrade checks. Counts overlap. The desktop passed 43 checks with the real ISO and live update lookup. It offered 26300.9725, displayed the advisory, preserved the chosen edition and cleared the selection when the edition changed. All 307 installed files matched the tested local package. The original ISO SHA-256 was unchanged.
+
+### Full plain COMPACT 26H2 export
+
+The first administrator launch was blocked before it started. The approved retry passed in **26m 28.641s** on the SATA drive. The timer ran from source selection through the final re-import, including update lookup, downloads, verification and workspace cleanup. The output reopened as one x64 Windows 11 IoT Enterprise COMPACT edition at 26300.9725. There was no fallback to 25H2, edition change or cleanup warning. The recorded update differences matched the four-core VM comparison exactly.
+
+| Stage | Elapsed |
+| --- | ---: |
+| Source, downloads, edition export and mount | 4m 00.96s |
+| Apply the update and verify preservation and health | 9m 44.56s |
+| Customise Windows, WinPE and apps | 3m 14.19s |
+| Save and close the Windows image | 4m 54.18s |
+| Create the ISO | 3m 02.91s |
+| Verify, finalise, clean up and reopen | 1m 31.84s |
+
+Full readback verified 1,115 files covering 16,832,567,672 bytes. The finished ISO was 16,838,864,896 bytes with SHA-256 `78C427B350C75A944E21595CCDD10F0D1E1D505D22D88F1F56450EE0173E9108`. All 49 diagnostic entries were readable. The original ISO hash matched, the workspace was gone and both ISOs were unmounted. Independent post-run hash checks are outside the timer. The earlier VM booted the applied Windows image. This run did not boot the exported ISO or write a USB drive.
+
+## 13 December 2026 | Local Builder 0.2.3
+
+### Restoring original choices after an update
+
+The earlier isolated Windows servicing test used plain COMPACT index 1 at 26200.9457. The September prerequisite reached 26200.9550. KB5121794 then reached 26300.9550. The prerequisite restored one offline scanner file in the Windows Defender folder, added Camera CCX and changed 17 service or driver records. The checked default profile, user preferences and 11 provisioned apps matched. The two main antivirus service registrations remained absent in the offline inventory. The enablement step produced zero additional differences in the recorded inventories. This was a diagnostic run without an ISO export or first boot.
+
+The revised desktop engine replayed those saved inventories. It found no eligible app or feature reversals under the new rules and confirmed the matching default profile. The existing camera correction is separate and limited to reviewed migrations. The September preview remains outside the later 26300.9725 approval.
+
+| Verification | Result |
+| --- | --- |
+| Before the change | An inert update that reintroduced Weather, enabled Work Folders and changed two Explorer choices stopped at the first package difference. |
+| After the change | The same test restored the original settings and passed both component inventories. Actual disposable Windows registry files covered the default profile, service and policy checks. DISM, update signatures and Windows versions were simulated for this transaction. |
+| Rejection and cancellation | A different publisher, an app version change, a pending feature, a failed removal, a changed value type, an unrelated preference, a service change and a restored security folder still failed preservation. Cancelling after the first correction prevented the next write. |
+| Local checks | 1,172 core checks passed, including the 59 image update checks. Separate runs passed 53 feature upgrade checks and 42 migration checks. Compiled caption checks passed. These counts overlap. |
+| Desktop | The offscreen desktop test passed 40 checks using the original ISO and live update lookup. Plain COMPACT showed the specific warning before package download. Selecting COMPACT + DEF separately allowed the reviewed update. The test substituted a cancellation for administrator approval. No USB was written. |
+| Installation | All 307 local installation files matched the package. The three changed assemblies matched the tested copies. The original ISO retained its SHA-256. The new corrective actions still need a native Windows update that actually reintroduces one of the supported items, followed by an installation and first-login check. |
+
+### Native builds on this PC
+
+The offline worker used the source in the earlier 0.2.2 table. No physical USB was selected. Elapsed times include file verification, workspace cleanup and reopening the result, except where stated.
+
+| Source and request | Result |
+| --- | --- |
+| Plain COMPACT 25H2, keep 26200.9457, SATA SSD | **14m 18.368s**. The new ISO reopened with the selected edition. Size 14,649,534,464 bytes. |
+| Plain COMPACT 25H2, keep 26200.9457, NVMe staging and output | **9m 58.018s**. The worker verified 1,115 files covering 14,643,334,511 bytes and reopened the one expected edition. The 14,649,632,768-byte ISO had SHA-256 `062F0FAAC8E2F5066A03C944821E8D727D40E49E48A4B1120928BD7AA5AC8A56` on both volumes. The subsequent transfer to the validation drive is outside this time. |
+| Plain COMPACT 25H2, attempt 26300.9725 before the early exclusion | **Update rejected**. Microsoft servicing reached the requested version, but a previously missing Windows Defender directory appeared. The preservation report recorded that path, 19 configuration differences and one feature difference. The worker discarded the candidate and saved a verified original-version build in 23m 56s. The requested-version assertion correctly failed. Independent re-import confirmed 26200.9457. |
+
+The no-upgrade source already reported a repairable component store. Both scans recorded that status. The test left optional removals empty and used the default Waterfall Ice preset. A verified ISO is evidence of file integrity and edition metadata. Fresh installation, recovery, first login, USB throughput and boot remain separate tests.
+
+### Microsoft download and update selection
+
+The compiled WebView test clicked **Download Windows 11**, selected English (United Kingdom) and clicked **Download ISO**. Only the destination picker was replaced with an unused local test path. The 6,237,917,797-byte package was checked against the Microsoft catalogue. The verified 7,163,027,456-byte ISO reopened in **2m 45.440s** with seven x64 editions, build 26300.9457. The same run checked the Home edition against Microsoft, selected 26300.10253 and undid it. That check exercises the update offer and selection only. It does not establish installation of the Home update.
+
+An earlier check received a Spanish catalogue title despite the English request. Exact matching now handles both observed formats with a narrower search when the first query has no match. The catalogue check still rejects ambiguity and mismatched package identity.
+
+The latest desktop walkthroughs passed 40 checks with the custom ISO and 35 progress, workspace and recovery checks. The earlier UK download walkthrough passed 35 checks before the USB sizing change. The custom run held back the incompatible upgrade on COMPACT and showed a reviewed offer only after an explicit switch to COMPACT + DEF. The tests checked adding, undoing or rechecking offers, changing options, filename validation, the five setup pages, the review screen, and retry after a simulated USB failure. The administrator prompt was replaced by a decline-only fixture in these walkthroughs. Screen checks confirmed separate overall and stage percentages, step numbering and the next stage at narrow width. Only a verified job reached 100% overall.
+
+### COMPACT + DEF 26H2 validation
+
+The first separate test explicitly selected index 2. The Microsoft update reached 26300.9725, passed the preservation checks and returned a healthy component store. The WinPE file check then stopped the build before commit. The worker discarded the private image and removed the workspace after 19m 31.876s. The archive contains the before and after inventories and the failure trace. No ISO was saved on that attempt.
+
+The failure occurred while hashing the first boot image, before changing its files. The old check used an earlier file attribute and a later tag. It also reported the same failure for an inaccessible handle, an unreadable tag or an actual link. The revised check reads both attributes and tag from one handle opened without following the link. It rejects unknown providers, directories and links, identifies Windows errors and counts files that became regular during the check. Both snapshots still cover every file.
+
+The second attempt again matched 26300.9725. The package command, preservation check and updated-image health scan passed. The first Setup snapshot recorded one file changing to a regular file while checking 20,479 files. The next snapshots verified 20,479, 21,136 and 21,144 files respectively. This reproduces the transition that the old check could reject. Its generic error cannot identify the original file or exclude other causes.
+
+The previous sizing rule then blocked ISO-only saving after 36m 36s. Repacking took 51.6s and solid compression took another 799.8s. The resulting 14,243,894,887 media bytes required 15,780,270,367 bytes with a USB boot partition and headroom. The fixed limit was 15,500,000,000. The worker reclaimed the workspace and archived the evidence. The revised rule uses a USB size only when a drive is selected. Regression tests cover the observed size, exact fit, one byte too small, larger drives, ISO-only saving and USB with an ISO copy.
+
+The full retry with **Save ISO** finished in **18m 57.331s**. Input index 2 produced a single x64 IoT Enterprise COMPACT + DEF edition at 26300.9725 with no skipped update or cleanup warning. The worker verified 1,115 files covering 16,838,095,121 bytes, reopened the 16,844,394,496-byte ISO and confirmed the expected edition. The private workspace was gone. All 49 diagnostic entries were readable in `build-01eb60c4e36544e18bb7b86d500b02f4.zip`. The headless administrator test ran the same media engine as the installed package. Its timer includes the post-save re-import.
+
+The same 26H2 ISO passed **USB preparation** against a simulated 64 GB drive. Actual preparation took 171.402 seconds for 1,117 files and 17,187,174,482 bytes, including the separate installer. The partition plan passed, the input hash matched, and the preparation directory was gone. The time excludes the test harness’s additional hash comparison and cleanup. This was a preparation test only. No drive was written or booted.
+
+### Regression checks and storage
+
+The core run passed 1,161 checks. Separate runs passed compiled WPF captions and output flow, build performance, USB transfers with fixtures, WIM packing, ISO verification, Microsoft download, WinPE startup, image and artwork, progress, migration, update retrieval, Windows image and feature upgrade checks. The feature upgrade fixture used the pinned Microsoft enablement package. JavaScript syntax checks covered 16 files. These tests did not modify the installed OS.
+
+The worker decline test failed when launched via the .NET host because the test starts its own executable for the worker. Running the built StudioChecks executable directly passed all 40 checks, including the worker handoff. The local desktop updater reported success. All 307 installed files matched the staged package by SHA-256 and the single Start menu shortcut pointed to the 0.2.3 executable.
+
+The reviewed cleanup removed seven old test copies containing 3,915,640,479 bytes. Measured free space increased by 3,899,301,888 bytes. After checksum comparison the duplicate NVMe ISO and previous SATA trial were reclaimed. Free space increased by 14,649,634,816 and 14,649,536,512 bytes respectively. The UK download fixture was removed after all walkthroughs, with 7,161,909,248 bytes of observed free space recovered. The source ISO, earlier protected validation image, current plain COMPACT result and small diagnostic evidence were retained.
+
+Independent SHA-256 checks confirmed that the original download and the retained 25H2 COMPACT result still matched their recorded hashes. The separate COMPACT + DEF trial ISO had SHA-256 `43D4503DA9365362337A77534A8D7ADB35508132CAD6A844609021AE6E652E1D`. After USB preparation and dismount checks, removing that disposable test ISO recovered 16,844,394,496 bytes. Its test log, hash and diagnostics remain available.
+
+## 13 December 2026 | Local Builder 0.2.2
+
+**Full custom build on 0.2.1.** The approved local worker used a copy of the 307 installed files with a test entry point. It selected Windows 11 IoT Enterprise COMPACT index 1, kept 25H2 build 26200.9457, used Waterfall Ice and created a new file. No release upgrade or USB write was requested. It verified all 1,115 setup files (13,103,962,895 bytes), checked the final ISO checksum and reopened the only edition with matching name, architecture and version. Elapsed time through re-import was **29 minutes 23 seconds**. Both images are detached. The independent final hashes were
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Original COMPACT source | 5,911,660,544 | `1784E5FD9CAE707647EFA97B09071C85AFF28791A9EB5A9F6E73FBCE2A962ADC` |
+| Verified setup.iso | 13,092,943,872 | `B931160D60A6C8F7D835A9AECD9292DD389159DF5A44C08541756E79EE9A1482` |
+
+**Cleanup finding.** The complete run returned code 5 for a cleanup warning after a valid save. It archived 37 entries and released the large files. The only remnants were 132 empty read-only directories copied from the ISO and a zero-byte ownership marker. After verifying those contents, the test job was cleared. Version 0.2.2 cleared nested read-only folders both in a regression case and after four real-media preparation tests. Additional fixtures covered existing directories, locked files, missing log access and mount recovery. A safety check blocked deletion of the empty benchmark directory separately from deletion of its large WIM. No other jobs were swept.
+
+**Timing breakdown.** Times are rounded worker measurements. Preparation of required installers overlapped the setup copy and export. Do not add those installer timings again.
+
+| Operation | Measured seconds |
+| --- | ---: |
+| Copy and export the selected edition | 30 + 87 |
+| Mount and prepare WinPE | 55 + 117 |
+| Service Windows, including two full scans | 228 |
+| Obtain Store/Xbox packages and stage setup | 79 |
+| Commit and close the Windows image | 226 |
+| Solid compression | 726 |
+| Create ISO and verify all files | 112 + 35 |
+| Final save checks | 54 |
+
+**Near-limit test.** On this committed WIM the conservative projection exceeded the budget by 17,364,614 bytes. A separate export reusing compressed resources took 155.229 seconds. The archive went from 9,921,034,549 to 9,850,815,124 bytes and retained the edition, version and 138,999 files. The first verification command used an unsupported thread option. The supported full verification passed in 91.551 seconds. Including headroom the new projection was 15,443,634,218 bytes, below the 15,500,000,000 byte limit. These two steps took **4 minutes 7 seconds** against 12 minutes 6 seconds for solid compression. The experiment used the real image while the other worker ran, so it is a component measurement under contention. The retained ISO came from the original solid compression run. The new route also passed small real WIM tests for successful export, readback, refusing an occupied path and falling back if space is still insufficient. The 0.2.2 complete custom build and time saved across a whole new build remain unmeasured.
+
+**USB preparation.** The new ISO went through actual setup-file preparation against an inert 64 GB disk description. Each run downloaded and verified the separate TechLoungeTweaks installer, planned the partitions, checked 1,117 files (13,453,042,256 bytes) and matched the original saved ISO hash again. Times exclude the test harness's additional independent rehash and cleanup. Serial and concurrent runs used the same code with the overlap switch changed. In execution order they took 144.816, 134.054, 133.857 and 139.190 seconds. Concurrent preparation averaged 133.956 seconds against 142.003 seconds for serial. Two pairs on one host are insufficient for a universal speed claim. No physical disk was selected, erased or written. A full five-minute build and deployment was not demonstrated.
+
+**Microsoft download.** Live UK language discovery worked. Three link requests and a separate browser request on [Microsoft's download page](https://www.microsoft.com/en-us/software-download/windows11) were declined. No full live Microsoft download was obtained. A controlled local HTTP response streamed the 5,911,660,544-byte source through the packaged downloader. It passed file length, progress, supplied SHA-256, independent rehash, opening through the ISO reader and removal of the test copy in 43.126 seconds. This time measures the local fixture only. The direct-link fallback rejects unapproved hosts, invalid filenames, redirects outside the allowlist, stalled bodies and incomplete transfers. The manual link cannot assert a Microsoft-published hash.
+
+**Build, interface and installation.** All ten managed projects built with analyzers and zero warnings or errors. Script and XML syntax checks passed. The default test command reported 1,140 passing tests. Focused runs passed for download (28), scheduling and packing (23), solid compression (9), ISO verification (23), USB (92), update (44), migration (41) and work progress (18). Counts can overlap. The compiled WPF text and output-flow tests passed, including replacement, races and shortcut identity capture. The offscreen packaged WebView2 flow passed with the actual COMPACT source and isolated preferences. It exercised the five pages, optional choices, back navigation, filenames, the decline-only worker, disk enumeration, changed disks, USB retry and update conflicts. Replayed progress covered a compact window, separate percentages, stage counts and the 99% ceiling. The installed version reported 0.2.2.0, all 307 files matched the tested package and Windows Start listed one Builder app. No VM boot, Secure Boot, clean install, first sign-in or host upgrade was performed.
+
+## 13 December 2026 | Local Builder 0.2.1
+
+**Observed failure on 0.2.0.** The user's 19 minute 29 second run reached 26300.10253, failed preservation and successfully discarded the mount. No ISO was published. The [performance report](../docs/Builder-0.2.1-performance.md) records timing, disk use, mitigation and remaining release checks.
+
+**Local installation.** The normal-user background task installed the final package successfully. All 307 installed files matched the package hashes before and after removing the duplicate staging folder. The embedded WinPE payload matched the native build. A private desktop launch showed the installed WebView2 window and a second launch returned 0 with the first instance intact. Start listed one Builder entry pointing to Studio. No public distribution.
+
+**Fixtures and host checks.** The final default test run reported 1,129 passes. Focused suites passed for Windows image updates (44), build performance (14), Microsoft ISO handling (26), ISO verification (23), progress (18) and USB handling (92). Counts overlap. Read-only copied media now has its permissions checked before export and the copied installation file must be gone before mounting. The initial old assertion looked for the file after its release and failed. The revised test passed. The Office fixture compared the complete staged file list and hashes against the copy path. Private updates held one live package set and released it after validation. Supplied packages retained their original bytes.
+
+**Desktop scenarios.** Isolated WebView2 checks exercised the two progress indicators, export to mount transition, 99% during final readback, terminal success, cancellation, compact window, update conflict and return to unchanged app choices. Workspace checks covered collisions, read-only file removal, new and shared parents, ZIP contents, mounted directories, recovery, locked payloads and locked logs. A 647,168-byte metadata-only ISO stayed detached after the run and matched its starting SHA-256. The decline-only worker exercised the review route. Separate compiled WPF label checks passed.
+
+**Live service.** The Microsoft list returned 38 languages with UK English first. An HTTP 206 request retrieved 65,536 bytes with an ISO signature from Microsoft's UK x64 URL. A subsequent link request was declined by the provider. The language list remained usable. No full Windows download was attempted in these checks.
+
+**Open checks.** The final package has not completed a new elevated production build, full readback, isolated virtual USB write, Windows boot, Secure Boot or first login. No physical USB was written. Abrupt termination and recovery of real live DISM mounts remain separate cases. The original failed workspace is still present pending separately reviewed cleanup.
+
+**Storage accounting.** Host free space in bytes. These are whole-volume readings and include other activity. The first sample preceded the user's failed 0.2.0 build. The final sample was taken after verifying the installed files, removing both scratch WIMs and removing the duplicate local installer staging folder. Neither trial image remains in the lab.
+
+| Drive | Before | After at 02:39:38 UTC | Net change |
+| --- | ---: | ---: | ---: |
+| C | 161,769,476,096 | 155,730,890,752 | −6,038,585,344 |
+| D | 1,139,599,925,248 | 1,110,842,425,344 | −28,757,499,904 |
+
+Removal of the independently verified duplicate installer staging folder increased free space on C by 763,805,696 bytes over that operation. The D inventory matched 1,215 files totalling 28,750,347,830 bytes. Its remaining WinPE wallpaper backup failed a normal-user exclusive access check. Automatic approval review blocked old-job removal before execution. The read-only recovery review verified the inventory, original ISO location and size, discard record, empty mounts and 40 archived diagnostics. No removal of that old job was performed.
+
+## 13 December 2026 | Local Builder 0.2.0 and native WinPE revision
+
+**Installed desktop.** Verified the local per-user installation and launched its own executable on a private Win32 desktop. The WebView2 child was visible there. A second launch exited with code 0 and left the first process running. The initial test harness lost its handle to the fast-exiting second process. Retesting with the handle retained passed. The Start shortcut now resolves to the new desktop executable. StartApps and AppsFolder each returned one Builder entry, and the Search index had no matching loose app copies. The previous preview was archived after checking its 40 files. The existing normal-user background task reported success with no pending build and then applied a real incremental package containing one changed DLL. All 307 installed files (763,074,901 bytes) matched the final inventory. This is a local channel. No hosted package was published.
+
+**Automated checks.** The Release engine suite passed 1,115 checks without host servicing. In the separate offscreen WPF/WebView2 run, scripted clicks imported Windows 11 IoT ENT Compact x64 26200.9457 from a real ISO, traversed all five steps, selected a removal, optional app and wallpaper, reviewed ISO output and returned to editing. A second process received the actual media plan over the desktop pipe with elevation replaced by a decline-only fixture. Checked Windows disk inventory read-only, the finished-ISO shortcut, output mapping and refusals for missing, swapped, boot and input disks, path traversal and source overwrite. Deferred resize handling resolved an intermittent observer error. Three consecutive runs and the final rerun completed without reported JavaScript errors. These were scripted interactions, with no manual UAC approval.
+
+**Real temporary media, simulated target disk.** Prepared and verified 1,094 files totalling 6,271,856,688 bytes, including TechLoungeTweaks 2026.12.13.003415. Planned the boot partition against a 64 GB fixture identity. The pinned Microsoft ISO tool exported a 6,260,752,384-byte BIOS and UEFI test ISO from the prepared tree. Read back every file, including the installation image, and successfully imported the result. The source SHA-256 stayed `1784E5FD9CAE707647EFA97B09071C85AFF28791A9EB5A9F6E73FBCE2A962ADC`. The test retained the source Windows image and boot environment. No host drive was formatted or updated.
+
+**Native desktop checks.** Built the x64 MSVCRT executable, checked DLL imports and ran --render, --compact, --selftest, --motiontest, --handofftest and --formtest. Inspected 1280×800 and 800×600 renders, corrected truncation of Install Windows and repeated the checks. Verified the installed assembly embeds that exact executable with SHA-256 `B4C9F1145AA95B6AF4273FA80DB51FB0A86A344917D585C827064A87DAE630A5`.
+
+**Cleanup.** Verified both images detached, no VM/test processes, exclusive readback access, expected file counts, canonical paths and no linked contents. Removed the disposable export and preparation tree (12,532,785,319 bytes), duplicate test runtimes, completed staging copies and obsolete downloads and compiler caches. The guarded cleanup completed. Retained SDK, active compiler, verified support files, installation backup, logs, manifests and renders under `%LOCALAPPDATA%\TechLoungeOS\MediaLab`. Free space in bytes went from 167,419,584,512 to 161,868,877,824 on C (−5,550,706,688) and stayed at 1,139,599,925,248 on D. Measurements include concurrent host activity.
+
+**Open acceptance checks.** The admin-only tool cache was unavailable to the ordinary user. The readback exercise used the separately verified Microsoft binary. No full elevated custom build, virtual USB write, VM boot, physical USB write, new live WinPE session or first-login installation was performed. The native desktop renders and historical installation evidence cannot certify those paths for this package.
+
 ## 7 November 20:12 UTC: public 0.1.37 update verified
 
 Published v0.1.37.0 from sourcec725b48. Real hosted delivery and the shipped0.1.36 updater applied0.1.37 to an owned app clone with exit0. All298installed file hashes matched; an unrelated read-only user file was preserved, and the signed public latest feed reported no newer release. The stable download URL resolves to the433,322,668byte package, SHA256D15040687EFC595A50CC088454825BCD685120600D45FD62D3C40ED7BA79D10B. Evidence: package2899-proof.json, hosted2900-proof.json, hosted2900-apply.log, hosted2900-latest.json and stable2901-proof.json. These are app delivery checks, not a new Windows/Shiftd installation pass. No VM, physical drive or original ISO was changed.
@@ -1943,3 +2250,92 @@ Published https://github.com/RaheemC4/TechLoungeOS-Builder/releases/tag/v0.1.46.
 At16:34UTC, an independent unauthenticated download through the stable releases/latest/download URL matched434,708,250bytes and SHA256 EE2EA8FA2EB12BFE00BFB684B813A35CF3F5736AE77D71CD53DFC3D7D79A7C35. The production update verifier accepted the hosted signature/manifest for0.1.41.0, every299extracted file verified, and the actual AppUpdates.Check call with current0.1.46.0 returned no update. Evidence: artifacts/hosted3130-proof.json, hosted3130-check.log and package3130-proof.json. This tested hosted discovery, authentication, download and extraction; it did not replace the running app, perform a new installation or rewrite the completed USB. An initial temporary acceptance-probe compilation lacked explicit IO/HTTP imports; those imports were added and its subsequent build had zero warnings/errors. The product build had already passed.
 
 The rendered video is60seconds,1920x1080/30fps H.264/AAC. Full scene and transition checks passed, then decoded output frames were reviewed for clipping, order and neutral text colour. The empty opening frame was corrected. Earlier VM WinPE/account/desktop footage stays labelled, with the desktop last. Audio was measured, not audibly auditioned. The owned video preview server was stopped after rendering. Remaining physical-GPU and new-install acceptance limits are unchanged.
+
+21 November: alternating warm SHA-256 reads of the 330,614,292-byte Tweaks installer took 274–282 ms with File.OpenRead and 158–169 ms with a 1 MiB sequential stream. All digests matched. Timings cover hashing only.
+
+## 12 December 2026 · Unreleased Builder checks
+
+- Release builds of Tests and UiChecks completed with zero warnings or errors. The final ordinary suite passed 1,087 checks, including simulated preview/copy contention, boot file validation, checkpoint and cancellation cases. Six compiled WPF suites passed for image update choices, Unicode copy, output flow, usability, app-update feedback and USB activity.
+- On real local 25H2 IoT media, index 1 returned original wallpaper SHA-256 7CA487DAE2F1751F15C03314FF528B6F608CBF7201A6EE2CC442B0401F9183B3. The source was detached before and after this read-only test. The interactive concept uses bundled samples. Brave tests exercised navigation, reduced motion, switching screens during an ISO check, update opt-in/undo, reset, image selection, simulated media creation and 12 PC scenarios. The read-only PC lookup returned a live comparison and passed simulated current/offline checks.
+- Two local timing batches and the isolated .NET versus Rust trial are recorded in PERFORMANCE.md. Automatic approval rejected removal of the temporary test WIM, SDK archive and generated comparison data before execution. Zero bytes reclaimed by cleanup. The remaining targets total 5,725,842,565 bytes on C. The review plan is saved with the concept outputs in Cleanup.md. No original download or D drive media was removed.
+- No physical USB, destructive disk test, fresh packaged install, new VM boot, hosted app replacement, actual Windows upgrade, power cycle or modified-OS retention test was performed. The new visual concept runs separately from the native app.
+
+### 12 December 2026 · ISO picker and first-use follow-up
+
+- The six compiled WPF checks passed after updating the picker and labels. Coverage includes the two action labels, Unicode, retention after failed image replacement, version selection, output, app-update feedback, USB activity and layout.
+- The separate live concept now accepts local images as well as samples. The Windows dialog test observed File name, Open and Cancel, exercised both entry points and a cancelled replacement, and checked the selected local ISO against six editions. It tested release details, displaying a real wallpaper, preserving the selection on reset and clearing results for an expired selection. The ISO was detached before and after. The standalone reader matched the six image names and builds and rejected an invalid file while keeping the previous selection.
+- A first-use walkthrough in Brave exercised help, selecting and undoing exclusions, reviewing starter apps, searching, editing from Finish, returning to Finish, choosing a picture, rejecting an undersized sample drive, correcting its name, cancelling confirmation, stopping and restarting, checking an explicit name collision, continuous overall progress and reset. This was a self-review using the interface and automated checks. No external study, real USB operation, upgrade or release was performed.
+
+### 12 December 2026 · Returning users and whole-build timing
+
+- The Windows Release builds succeeded. The regular suite passed 1,087 checks and the separate progress suite passed 18. Seven compiled interface suites covered recent ISO, update metadata, labels, output flow, usability, app update feedback and USB activity. File fixtures included replacement with the same size and write timestamp, relocation, deletion, malformed storage, forgetting a shortcut, save conflicts and final checksums.
+- Brave preview checks covered elapsed time, full remaining time across stage boundaries, reset and completion on USB, ISO, combined output and direct USB. Tests included 360 px width, reduced motion, mouse history, locked actions, stopping a build and choosing a USB label.
+- Native Windows picker checks used an isolated store and a local six-edition ISO. Reopening in a new host, both routes, cancellation, changed and missing locations, reconnection, forgetting and expired references passed. The ISO was detached before and after testing. Physical USB write speed, real build ETA accuracy and end-to-end OS installation were outside these tests.
+
+### 12 December 2026 · Download animation and selection checks
+
+- Release builds of Builder, UiChecks and the local preview host succeeded. The desktop download window used simulated byte counts at 510 × 450 and 650 × 480. The disc and progress bar stayed separate, agreed through a repeated 51% update and stopped at 100%.
+- Brave rendered the preview at seven download window sizes. The full preview drew 800 independent cubes. A four-core profile with fourfold CPU throttling drew 450. Both held the disc at 51% while the streams moved. Neither recorded long tasks or layout passes during the measured 2.6-second hold. The animation stopped on completion, cancellation and reduced motion. This is a simulated load check on one PC.
+- The live picker tests used an existing six-edition ISO and isolated recent-file storage. Picker cancellation, direct USB selection, wallpaper, replacement, live release comparison, stale references and recovery passed. Simulated host rejection also exercised three consecutive retries and the local file fallback.
+- The update installation checks used a fake Windows Update service. No Windows installation, restart, physical USB write or new boot test ran.
+- The Brave preview passed nine states at nine desktop sizes and the 19-size layout suite. At 2,546 × 1,354 CSS pixels the editor spanned 89% of the client width, up from 57%. All 22 apps fit on one page at this size and at 1,920 × 1,000.
+- In two 2.5-second Brave samples at 1,920 × 1,000 and 150% scale, a 51% hold rose from 36 to 60 draws per second. An earlier run gave 55–58. The four-core, fourfold CPU throttle profile rose from 24 to 30. These are canvas draws on one PC. The separate density run saw no long tasks or layouts during either hold.
+- Verified the single reflection at 100%, the slower scan, update and undo, 25 rapid toggles, cleanup, reduced motion and forced colours. Windows UI fixtures compared the verified disc before and during the reflection. Closing early kept the successful result. No ISO was downloaded for the motion tests.
+- At 51% download progress, all 800 preview blocks matched the previous positions at four time samples with the funnel running at 85% speed. The 2.6-second Brave holds recorded 156 frames with 800 blocks and 78 with 450 blocks under fourfold CPU throttling. Both recorded zero long tasks. Windows UI fixtures passed at both download window sizes.
+
+### 12 December 2026 · Local single-window preview, Windows update recovery and bundled Tweaks
+
+**Local compilation and fixtures**
+
+- The Release build and 1,104 regression checks passed without servicing the host. Coverage includes ARM64 catalogue matching, rejecting x64 packages on ARM64, checkpoint ordering, file and byte progress, digest mismatches, protected output and failure handling.
+- Compiled WPF recent ISO, Windows image update, caption/Unicode and USB activity checks passed. An owned WPF review window with an inert update service reached the Install update button. Closing it left the mock download and installation untouched. Fixtures covered a newer published release than the actual Windows offer, a missing release table, an optional driver, beta exclusion, stale revision, refusal, partial download, pending restart, approval, restart results and a same-build-family servicing command. No installation command ran.
+- Browser tests measured consecutive fast PC rechecks at about 1.81 seconds per complete pulse. A two-second mocked response took about 3.61 seconds. A 10.4-second delayed failure showed the elapsed/waiting text at ten seconds and completed at about 10.81 seconds. The check button moved zero CSS pixels in these runs. Rapid clicks produced one request. Recent ISO and original wallpaper retries completed their own turns. The ISO beam completed on fast, repeated, failed and slow checks, including one 3.6-second double sweep. Reduced motion and interrupted checks were exercised. All wallpaper, colour, edition, regional, keyboard and output preset changes used inward motion.
+- The isolated hands-on HTML demo was driven at 980 × 1,254 and 1,360 × 768 with mid-tour resizing. Real editor controls selected a sample, toggled a built-in app, added Firefox, went back to change the exclusion, selected Lighthouse Point and Violet, selected Save ISO and opened Review choices. The summary contained Weather, Firefox and the selected wallpaper. Highlight geometry followed reflow. The Continue cue survived Back. Finish, Skip, Help replay, reload and a simulated version change passed. This tests browser storage only. The desktop installer and updater have no tour integration.
+
+**Read-only live checks and real windows**
+
+- The deployed live preview read Windows 11 Pro x64 26H2 build 26300.9711. Windows Update returned KB5143579 (26300.10251), .NET KB5137299, KB890830, WSL and an interactive audio driver. A separate read-only catalogue probe resolved the published 26300.10253 KB5143899 and checkpoint KB5043080 with SHA-256 metadata. No MSU was downloaded or installed. A rejected review launch and offline/unchanged checks used test mode or stubbed responses.
+- Windows UI Automation opened an isolated preview, selected Upgrade this PC, minimised the window and launched the same test identity again. The second launcher exited, and the original maximised window returned with the same HWND and PC review controls. The final deployed test returned it to the foreground. Native ISO, USB, picture and destination picker exercises preserved the main window. Opening the real local 5.91 GB sample returned six editions. Cancel, reconnect, changed or missing files, confirmation, Forget, folder selection and three repeated failed file opens were checked in disposable profiles. There was no write to the original ISO.
+- Real WinGet checks found Waterfox and qBittorrent with artwork. Six additional non-bundled package icons stayed available through selection, subsequent searches, review and Back. The measured Clear search target was about 46 × 44 CSS pixels. Simulated offline, missing icon, retry, stale replies and keyboard dismissal passed.
+
+**Release acquisition and storage**
+
+- The older release.json remained pinned to 2026.11.08.150822. The v2 feed and GitHub latest matched 2026.12.12.142645, tag app-2026.12.12.142645-7726eba3cb47. The 332,595,037-byte ZIP SHA-256 was 7726eba3cb47e707e52e331f136fd502708de505901fd4f2644e2fbcb6a0c0ad. The extracted 332,594,257-byte installer SHA-256 was 19590c224445f4b17c954afd17dee8dd6cb3befbcd250125e8fbcf0c615609ff. Windows PowerShell 5.1.26100.9711 skipped a current version and independently verified the newer installer for an older marker. The real installer was never executed.
+- C drive free bytes for the first download were 154,488,631,296 before and 154,146,566,144 after. Cleanup of the owned test copy recovered 332,599,296 bytes (156,737,941,504 to 157,070,540,800). The PowerShell check started at 157,067,624,448 free bytes. Cleanup recovered 665,133,056 bytes (156,402,241,536 to 157,067,374,592). Other activity affected the drive totals.
+
+**Release gates still open**
+
+Real UAC approval, Windows package download and servicing, interrupted or failed servicing, reboot completion, modified-image preservation, live ARM64/Windows 10 coverage, a fresh VM installation, physical USB preparation and first-sign-in installation remain unverified. No release was published. No live tutorial was enabled.
+
+### 13 December 2026 · Windows recovery, real download and controlled cancellation
+
+**Real PC, normal user account**
+
+- Builder read Windows 11 Pro x64 26H2 build 26300.9711. Windows Update offered KB5143579 (26300.10251) and four other entries. The standalone route located KB5143899 (26300.10253). The two independent paths in `--pc-review-readonly` reached confirmation. The check always declined both and never accepted licence terms, started an installer or approved a change.
+- One initial standalone catalogue lookup failed to find the exact entry. An immediate repeat succeeded. A bounded retry for a missing exact match was then added. Later live review runs reached both offers. The cause of the initial response is unknown. The retry itself was exercised against controlled responses.
+- The opt-in `--pc-package-readback` used the actual standalone staging function in a fresh local temporary folder. Both Microsoft downloads passed the stream checks and a second SHA-256 pass from disk. KB5043080 was 533,761,740 bytes (819632610A101AF11C72907FB13FF05B5FB4222C0E263EE9A03BCC1D1D5F26A4). KB5143899 was 4,769,295,620 bytes (9E2EA74F98FF9C26788D9CF313F7F1666EBAA59B3410B0BAF5F7BFA2031B12FF). This readback preceded the final display and missing-result retry refinements. No packages were applied.
+- Preflight found an unrestricted connection, fixed local temporary storage, no duplicate target files in the checked locations and 1,139,599,925,248 free bytes on D. C had 154,877,227,008 free bytes before transfer and 149,577,371,648 after (5,299,855,360 fewer). Cleanup removed only the named files and the new empty directories. Free space rose from 149,576,953,856 to 154,880,000,000 bytes (5,303,046,144 recovered). Drive totals can include unrelated activity. No readback cleanup guard failed.
+
+**Controlled checks**
+
+- 1,110 tests passed, including changed target digest before any payload request, missing and ambiguous catalogue entries, cancelling a pending retry and partial file removal. The compiled WPF checks used an inert service for the hung-search deadline, duplicate suppression, cancellation, held cleanup, cleanup failure and close protection during installation. Screenshots of the simulated download, cancellation and servicing stages confirmed the progress indicators and instructions. Unicode copy, ISO update controls, recent ISO and USB interface checks passed.
+- The staged preview used actual device discovery in test mode with privileged launching disabled. The alternate responses for network failure, unchanged builds, fast repeats and a ten-second delay were fixtures. The animation completed on every measured repeat with zero movement of the refresh control. All 15 preview files matched the tested staging build after local replacement.
+
+**Packaged window and resume checks**
+
+- The shortcut points at the checked Latest executable. Relaunching the isolated test instance restored the same maximised window handle. In two desktop runs Windows UI Automation could not see the scan finish within the test deadlines. The repeat was behind another full-screen window. The captured window was static and the button stayed disabled in the accessibility tree. These runs confirmed single-window restoration only. They do not establish the cause of the stale display.
+- In a separate, isolated headless Brave profile, the final preview host ran with privileged actions disabled. The test minimised the browser, suspended and resumed the page, and restored it. Two controlled checks recorded hidden, freeze, resume and visible events. They preserved the timer and result with one request each. A third check used real Windows Update discovery and returned build 26300.10251, four other offers and the KB5143899 standalone option with Check again enabled after restoration. Earlier automation attempts without actual browser visibility transitions were inconclusive. The test does not certify the user’s everyday browser profile while another application covers the window.
+
+**Open release gates**
+
+Real UAC, protected elevated staging, Windows installation, interrupted servicing, reboot completion, preservation of custom modifications, physical media, ARM64, Windows 10 and fresh VM installation are unverified. The previous test VM was unavailable. No Windows installation, original ISO, USB drive, video or standalone tour was changed.
+
+### 13 December 2026 · Per-user background updates for the installed stable Builder
+
+**Local Windows 11 x64, standard user.** The original Start shortcut pointed to an existing 0.1.46.0 cloud folder whose installation marker could not be read. The worker installed the same stable release from the official signed feed in a fresh local Programs folder. An independent SHA-256 check against the release manifest verified all 299 files (953,056,138 bytes). The existing shortcut was backed up and retargeted. Get-StartApps returned exactly one Builder entry using the local executable. The original folder and preview were left alone.
+
+**Scheduled task.** The user task ran on its own timer and returned 0 with Current. With a harmless stand-in process using the Builder executable name, the on-demand task deferred, left the process alive and kept the application hash unchanged. The next run returned Current. The final worker passed both on-demand cases. The sign-in trigger was read back without signing the user out. No interactive elevated launch, future public release, new Windows installation or USB write was tested.
+
+**Isolated tests.** The Release build had zero errors and warnings. All 1,115 checks passed, including the five new checks for busy deferral, removed installations, failed downloads, a signed test upgrade preserving an unrelated file, and an idempotent repeat. The signed fixture used a test key. Real release checks used the pinned production key.
+
+**Storage and cleanup.** The worker cleared its download stage. C free space went from 154,726,645,760 to 153,593,450,496 bytes during setup and testing (net change of -1,133,195,264 bytes including other host activity). D remained at 1,139,599,925,248 bytes. Automatic approval review blocked the separate test build cleanup before execution. The remaining `%TEMP%\Builder-LocalUpdate-Checks` tree measured 55,473,642 bytes including logs. A read-only check found no reparse points. For cleanup after review, verify the exact local Temp root, completed test log and direct child paths, check again for links and running fixtures, and remove only `test-build`, `artifacts`, `publish`, `busy-fixture` and `final-busy-fixture` beneath that root. Keep test reports and the active installed folders.

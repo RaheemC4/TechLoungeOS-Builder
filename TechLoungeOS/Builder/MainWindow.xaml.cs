@@ -17,16 +17,8 @@ public partial class MainWindow : Window
     private void ExistingIsoUsbClick(object sender,RoutedEventArgs e)
     {
         if(running || recoveryRequired)return;
-        var dialog=new OpenFileDialog{Filter="Windows ISO|*.iso",Title="Choose your finished Windows ISO"};
-        if(dialog.ShowDialog(this)!=true)return;
-        try
-        {
-            SetBusy(true);
-            // No build callback: preserve the chosen ISO and copy its existing contents.
-            new BootDriveWindow(dialog.FileName){Owner=this}.ShowDialog();
-        }
-        catch(Exception ex){Status.Text="Could not open USB creation: "+ex.Message;}
-        finally{SetBusy(false);}
+        var path=WindowsIsoPicker.Choose(forUsb:true,owner:this);
+        if(path!=null)OpenExistingIso(path);
     }
     private void OpenUsbPlan()
     {
@@ -59,14 +51,19 @@ public partial class MainWindow : Window
         exportedChoices=BuildChoiceStamp();
         UsbOutputLabel.Text=Path.GetFileName(path);
         UsbOutputLabel.ToolTip=path;
+        SavedIsoLocation.Text=path;
         UsbNextStep.Visibility=Visibility.Visible;
         ShowStep(4);
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(SettingsScroll.ScrollToBottom));
     }
     public MainWindow():this(true){}
-    public MainWindow(bool automaticUpdates)
+    public MainWindow(bool automaticUpdates):this(automaticUpdates,automaticUpdates?RecentIsoStore.ForUser():null){}
+    internal MainWindow(bool automaticUpdates,RecentIsoStore? recentStore)
     {
+        this.recentStore=recentStore;
         InitializeComponent();
+        ConfigureSideButtons();
+        OutputPath.Text=IsoLocation.DefaultPath();
         InitialiseWallpaperPresets();
         SetupRegionChoice.ItemsSource=SetupRegional.Preferred(SetupRegional.Regions(),"en-GB","en-US");SetupRegionChoice.SelectedIndex=0;
         try { SetupKeyboardChoice.ItemsSource=SetupRegional.Preferred(SetupRegional.Keyboards(),"00000809","00000409"); }
@@ -75,8 +72,20 @@ public partial class MainWindow : Window
             SetupKeyboardChoice.ItemsSource=new[]{new SetupRegional.Choice(null,"Keyboard names unavailable; keep the ISO’s layouts")};
         }
         SetupKeyboardChoice.SelectedIndex=0;
-        Closing+=ApplyUpdateOnClose; Closed+=(_,_)=>{updateLifetime.Cancel();updateLifetime.Dispose();};
-        Loaded+=async (_,_)=>{CheckRecoveryState();if(automaticUpdates)await Task.WhenAll(CheckUpdates(),PrepareBuildComponent());};
+        Closing+=(_,e)=>{if(checkingUpdate&&!restartAfterUpdate)e.Cancel=true;};
+        Closed+=(_,_)=>{updateLifetime.Cancel();updateLifetime.Dispose();};
+        PreviewKeyDown+=(_,e)=>{
+            if(ForgetOverlay.IsVisible && e.Key==System.Windows.Input.Key.Escape){FinishForget(CancelForget,e);e.Handled=true;return;}
+            if(ResetOverlay.IsVisible && e.Key==System.Windows.Input.Key.Escape){ResetChoicesClick(KeepEditing,e);e.Handled=true;}
+            if(HelpOverlay.IsVisible && e.Key==System.Windows.Input.Key.Escape){HelpClick(CloseHelp,e);e.Handled=true;}
+        };
+        Loaded+=async (_,_)=>{
+            CheckRecoveryState();
+            if(!recoveryRequired)_ = RefreshRecent();
+            if(!automaticUpdates||recoveryRequired)return;
+            await CheckUpdates();
+            if(IsLoaded&&!restartAfterUpdate)await PrepareBuildComponent();
+        };
         ShowRecommendations();
         var area = SystemParameters.WorkArea;
         if (area.Width > 0 && area.Height > 0)
@@ -163,6 +172,8 @@ public partial class MainWindow : Window
         running = value;
         if(value){AppPickerPopup.IsOpen=false;appSearchRevision++;appSearch?.Cancel();}
         var available=!value && !recoveryRequired;
+        ResetChoicesButton.IsEnabled=available;
+        UpgradePcButton.IsEnabled=available;
         Inputs.IsEnabled=available; Navigation.IsEnabled=available;
         PreviousStepButton.IsEnabled=available;
         NextStepButton.IsEnabled=available && (currentStep!=0 || Editions.SelectedItem is Edition);
@@ -172,12 +183,40 @@ public partial class MainWindow : Window
         CancelButton.Visibility=value?Visibility.Visible:Visibility.Collapsed;
         Busy.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
     }
+    private void UpgradePcClick(object sender,RoutedEventArgs e)
+    {
+        if(running||checkingUpdate||recoveryRequired)return;
+        new PcUpgradeWindow{Owner=this,ShowInTaskbar=false,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner}.ShowDialog();
+    }
+    private void ResetChoicesClick(object sender,RoutedEventArgs e)
+    {
+        if(running||checkingUpdate||recoveryRequired||Editions.SelectedItem is not Edition)return;
+        if(sender==ResetChoicesButton)
+        {
+            AppPickerPopup.IsOpen=false;
+            Shell.IsEnabled=false;ResetOverlay.Visibility=Visibility.Visible;KeepEditing.Focus();
+            return;
+        }
+        if(ResetOverlay.Visibility!=Visibility.Visible)return;
+        Shell.IsEnabled=true;ResetOverlay.Visibility=Visibility.Collapsed;
+        if(sender!=ConfirmReset){ResetChoicesButton.Focus();return;}
+        selectedApps.Clear();AppQuery.Text="";RefreshApps();
+        KeepClick(sender,e);
+        WallpaperPath.Text="";WallpaperDesign.SelectedIndex=WallpaperColour.SelectedIndex=0;WallpaperMode.SelectedIndex=0;
+        SetupRegionChoice.SelectedIndex=SetupKeyboardChoice.SelectedIndex=0;
+        UsbOutput.IsChecked=true;OutputPath.Text=IsoLocation.DefaultPath();
+        UsbNextStep.Visibility=Visibility.Collapsed;
+        exportedIso=exportedChoices=exportedWorkspace=exportedHash=null;
+        Editions.SelectedIndex=0;
+        IncludeWindowsUpdate=false;ResetWindowsVersionStatus();
+        ShowStep(0);ClearStepHistory();Editions.Focus();
+        Status.Text="Build choices reset. Your ISO is still selected.";
+    }
     private async void ImportClick(object sender, RoutedEventArgs e)
     {
         if(running || recoveryRequired)return;
-        var dialog = new OpenFileDialog { Filter = "Windows ISO|*.iso" };
-        if (dialog.ShowDialog() != true) return;
-        await ImportIso(dialog.FileName);
+        var path=WindowsIsoPicker.Choose(forUsb:false,owner:this);
+        if(path!=null)await ImportIso(path);
     }
     private async void DownloadWindowsIsoClick(object sender,RoutedEventArgs e)
     {
@@ -196,17 +235,37 @@ public partial class MainWindow : Window
             await ImportIso(result.Path);
         }
     }
-    private async Task ImportIso(string path)
+    internal async Task ImportIso(string path,IsoStamp? expected=null)
     {
-        SetBusy(true);Status.Text="Reading Windows editions from your ISO…"; EditionHint.Text = "Reading available editions…"; Editions.ItemsSource = null; Editions.IsEnabled = false; IsoPath.Text = ""; IsoFileName.Text = "No ISO selected";
+        SetBusy(true);Status.Text="Reading Windows editions from your ISO…";
+        var previousHint=EditionHint.Text;
+        EditionHint.Text="Reading available editions…";
         try
         {
+            var stamp=expected??await Task.Run(()=>IsoStamp.Capture(path));
+            expected?.Confirm(path);
             var editions = await new BuildEngine(Write).Import(path);
-            IsoPath.Text = path; IsoFileName.Text = Path.GetFileName(path); Editions.ItemsSource = editions; Editions.IsEnabled = editions.Length > 0; EditionHint.Text = "Choose the edition you have a licence for."; Editions.SelectedIndex = 0;
-            SourceProfileStatus.Text = SourcePreservation.Classify(path, editions.Select(e => e.ImageName)).Classification + ". Preservation mode: retain existing components and service configuration.";
+            if(editions.Length==0)throw new IOException("No Windows editions found.");
+            stamp?.Confirm(path);
+            var origin=SourcePreservation.Classify(path,editions.Select(e=>e.ImageName)).Classification;
+            selectedStamp=stamp;
+            ++recentRevision;
+            RecentCard.Visibility=Visibility.Collapsed;
+            ClearStepHistory();
+            exportedIso=exportedChoices=exportedWorkspace=exportedHash=null;
+            UsbNextStep.Visibility=Visibility.Collapsed;
+            IsoPath.Text = path; IsoFileName.Text = Path.GetFileName(path); IsoBrowse.Content="Change ISO…"; Editions.ItemsSource = editions; Editions.IsEnabled = editions.Length > 0; EditionHint.Text = "Choose the edition you have a licence for."; Editions.SelectedIndex = 0;
+            if(stamp!=null && expected==null)recentStore?.Remember(path,stamp);
+            SourceProfileStatus.Text = origin + ". Preservation mode: retain existing components and service configuration.";
             Status.Text = $"Found {editions.Length} Windows edition{(editions.Length==1?"":"s")}. Choose one to customise.";
         }
-        catch (Exception ex) { EditionHint.Text = "Import an ISO to see its editions."; Status.Text = "Import failed: " + ex.Message; }
+        catch (Exception ex)
+        {
+            EditionHint.Text=previousHint;
+            Status.Text=Editions.SelectedItem==null?"Choose a Windows ISO that contains install.wim or install.esd.":"Couldn’t read the new ISO. Your previous selection is still here.";
+            Write("ISO import failed: "+ex.Message);
+            if(expected!=null)_ = RefreshRecent();
+        }
         finally { SetBusy(false); }
     }
     private async Task PrepareBuildComponent()
@@ -221,15 +280,23 @@ public partial class MainWindow : Window
     }
     private void KeepClick(object sender, RoutedEventArgs e) { foreach (CheckBox c in Components.Children) c.IsChecked = false; }
     private static string BundledTweaksFolder=>Path.Combine(AppContext.BaseDirectory,"integration");
+    private void RevealExport(object sender,RoutedEventArgs e)=>IsoLocation.ShowInFolder(this,exportedIso);
     private void OutputClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveFileDialog { Filter = "Windows ISO|*.iso", FileName = "TechLoungeOS.iso",OverwritePrompt=false };
-        if (dialog.ShowDialog() == true) OutputPath.Text = dialog.FileName;
+        var current=OutputPath.Text.Trim();
+        var folder=Path.GetDirectoryName(current);
+        var dialog=new SaveFileDialog{
+            Title="Choose where to save your ISO",Filter="Windows ISO|*.iso",DefaultExt=".ISO",
+            FileName=Path.GetExtension(current).Equals(".iso",StringComparison.OrdinalIgnoreCase)?Path.GetFileName(current):IsoLocation.DefaultName,
+            InitialDirectory=Directory.Exists(folder)?folder:IsoLocation.DefaultFolder(),OverwritePrompt=false
+        };
+        if(dialog.ShowDialog(this)==true)OutputPath.Text=dialog.FileName;
     }
     private async void BuildClick(object sender,RoutedEventArgs e)
     {
         if(running || recoveryRequired)return;
         if(currentStep!=4){ShowStep(4);Status.Text="Review your build settings, then choose Build ISO.";return;}
+        if(!SourceCurrent())return;
         if(OutputModeIndex!=1){OpenUsbPlan();return;}
         try
         {
@@ -237,7 +304,19 @@ public partial class MainWindow : Window
             var options=ReadBuildOptions(IsoOutput.StagingPath(destination));Policy.Validate(options,requireIsoTool:false);
             var replace=File.Exists(destination)?"\n\nThis will replace the existing ISO after the new image passes verification.":"";
             if(MessageBox.Show(this,$"Build a customised ISO?\n\nOptional components to remove: {options.Remove.Length}\nOptional apps selected: {options.Apps.Length}\n\nSave to: {destination}{replace}","Review build",MessageBoxButton.OKCancel,MessageBoxImage.Information)!=MessageBoxResult.OK)return;
-            await BuildOutput(options,destination,CancellationToken.None);
+            // Only the final readback of a standalone export supplies samples to this clock.
+            var timing=new WorkProgress(WorkProgress.Now);
+            var clock=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+            BuildElapsed.Text="Elapsed 00:00";
+            BuildElapsed.Visibility=Visibility.Visible;
+            clock.Tick+=(_,_)=>BuildElapsed.Text=WorkProgress.Caption(timing,WorkProgress.Now,TimeSpan.Zero);
+            clock.Start();
+            try
+            {
+                await BuildOutput(options,destination,CancellationToken.None,finalProgress:p=>timing.Observe(p,WorkProgress.Now));
+                Status.Text="Your customised ISO is ready. Finished in "+WorkProgress.Duration(timing.Elapsed(WorkProgress.Now))+".";
+            }
+            finally{clock.Stop();BuildElapsed.Visibility=Visibility.Collapsed;}
         }
         catch(Exception ex){ShowBuildError(ex);}
     }
@@ -248,9 +327,9 @@ public partial class MainWindow : Window
         try
         {
             void Observe(string line){Write(line);if(secondary is MeasuredBuildProgress measured)measured.ObserveOutput(line);}
+            selectedStamp?.Confirm(options.Iso);
             await Task.Run(() => new BuildEngine(Observe, progress: progress).Build(options, cancellation.Token));
             Status.Text = options.ExportIso?"ISO exported. VM installation validation is still required.":"Your customised Windows files are ready for USB preparation.";
-            if(options.ExportIso)ShowExportReady(options.Output);
         }
         catch (OperationCanceledException) { Status.Text = "Cancelled. Check the diagnostic log for cleanup results."; throw; }
         catch (Exception ex) { Status.Text = "Build failed: " + ex.Message; Write(ex.ToString()); throw; }
@@ -262,6 +341,7 @@ public partial class MainWindow : Window
     }
     private void ShowBuildError(Exception error)
     {
+        BuildActivity.Visibility=Visibility.Visible;
         Status.Text="Build failed: "+error.Message;Write(error.ToString());
         MessageBox.Show(this,"Your ISO was not created.\n\n"+error.Message+"\n\nCheck the diagnostic log for details and any recovery copy.","Build could not finish",MessageBoxButton.OK,MessageBoxImage.Error);
     }

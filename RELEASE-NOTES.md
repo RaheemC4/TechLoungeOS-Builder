@@ -1,3 +1,91 @@
+## Builder 0.2.4 • 1 January 2027
+
+- Choose where to install Builder. Setup shows the required space and highlights a shortage before copying. Uninstall keeps unrelated and edited files.
+- Follow the whole job and the current stage with separate percentages, a stage count and an activity view. Check the Windows version before writing media.
+- Create a local account with a clearer PC name example and optional password. Confirmation appears as soon as you enter a password. Setup blocks mismatches.
+- New installations show first-sign-in progress, completed steps and retry information. Completed installs survive an interruption. The final restart is checked on the next boot.
+- A separate fast working drive can now be used for more ISO saves. First sign-in copies verified files in larger blocks and can prepare Office data early when resources allow.
+
+The 25H2 to 26H2 COMPACT export took **18m 47s**, down from 22m 50s. First sign-in took **17m 11s**, down from 19m 22s. A fresh four-core VM finished all 29 setup steps and returned to the desktop after three restarts. The source and update target matched the previous test. Workspace placement, downloaded packages and host load varied. Physical USB boot and Office activation were outside this test.
+
+[Install or remove Builder](TechLoungeOS/Studio/README.md) · [Full test details](TechLoungeOS/TEST-RESULTS.md) · [Timings](TechLoungeOS/PERFORMANCE.md)
+
+## 1 January 2027 | Installation test
+
+A fresh Windows 11 COMPACT 26H2 installation completed all 29 first-sign-in steps in an offline four-core VM. Microsoft 365 and the bundled apps were still installed after the final restart. Windows signed in automatically and the setup window stayed closed.
+
+## 15 December 2026 | Local validation
+
+**Windows setup and first sign-in.** Fixed a folder sorting change that could send Windows back to the restart screen. Setup now checks that every selected step finished before showing success. It gives Xbox services time to register while other apps install and runs both graphics checks after Office. Your chosen lock screen stays in Picture mode when suggestions are turned off.
+
+**Easier account setup.** Empty fields show examples until you select them. The PC name hint uses “e.g. Home-PC”. A wider blinking cursor shows where you’re typing. Leave the password blank to skip it, unless you want Windows Hello. Confirm password appears as soon as you type a password. Continue stays dimmed until the entries match. Clearing the password also removes its confirmation.
+
+**A clearer boot wizard.** The account form shows sign-in options as switches and explains when Windows Hello needs a password. The dock highlights the open panel. Choose Tools to see the utilities on your media, or Power to confirm a restart or shutdown. Setup keeps your entries while you look around. The new design scales with the screen and keeps the return shortcut readable.
+
+**A new Windows setup background.** Violet ribbons drift behind Builder’s boot screens, with a floating disc while Windows Setup starts. The matching still is available to Windows during the handoff. The installer, uninstaller and first sign-in window now animate their layers, progress and completion. They follow your Windows animation preference.
+
+**Install and uninstall Builder.** Both windows now match the desktop app. You can choose the install folder and compare the space needed with the space available on that drive, down to the byte. If space runs short, the free-space figure changes colour and setup tells you how much to free. Uninstall shows the folder it will remove and keeps your ISOs, settings, downloads and logs.
+
+**Saving an ISO.** When you save a new ISO to another drive, Builder can use a faster internal drive for temporary files. It checks space for the workspace and the saved file on the drives where they will be written.
+
+**First sign-in.** New installations get a centred setup window with Builder’s disc icon, violet Windows artwork and matching type. You can see the current task, completed steps and both timers, then open activity without leaving the window. Hide keeps the installers running. Select the tray icon to return. If a step fails, retry keeps completed work. Setup offers Restart now and Later only when Windows needs a restart.
+
+**Image verification.** The progress bar now advances as Builder verifies large files. Overall progress and the current stage have separate percentages. Builder reserves 100% overall for success.
+
+**Setup activity.** Messages use the same typeface as Builder. A slim violet scrollbar appears only when you need it. You can scroll back and copy text while setup continues. Setup retries briefly if Windows has an installer file open.
+
+**USB preparation.** Builder can now initialize an empty, unformatted USB. If the selected drive has room for a separate boot partition, Builder can keep a large Windows image intact. Smaller drives can still use a split image. The drive confirmation, file checks and readback remain in place. The progress panel now tracks bytes during the two pre-erase checks.
+
+**Windows updates.** Selecting the same edition again keeps the update you chose. Recognised Setup descriptions show the verified new Windows release and build number while preserving the original edition name and notes. Builder reopens the image to check the saved details and accepts the modification time Windows records when saving.
+
+**Resource use.** Builder checks available memory again before running setup preparation alongside image servicing. A verified update can hand its app and feature lists to the next step on the same mounted image. The final checks still read the image again.
+
+## 0.2.3 | Local desktop build, 14 December 2026
+
+**Faster COMPACT exports.** The tested 26H2 upgrade and ISO save finished in 19m 50s, down from 26m 29s on the same PC. Builder can use a fast temporary drive while saving to another drive and verify downloaded update packages during the source health scan. The faster compression setting produced a 17.45 GB ISO, about 607 MB larger. Builds targeting a USB drive keep their existing compression and capacity checks. See [the timing breakdown](TechLoungeOS/PERFORMANCE.md).
+
+**Plain COMPACT** can now select the reviewed 26H2 build 26300.9725 from the tested 25H2 build 26200.9457. The update adds one offline scanner file and one outbound firewall rule for File Explorer. Defender Antivirus stayed absent after first boot and a restart in the VM. Builder checks the exact installation image, update files, settings and expected changes. This approval covers only the tested combination.
+
+**Keeping your customisations** now includes a second check before saving an updated image. Builder can remove nine recognised optional apps if an update puts them back, turn XPS printing or Work Folders back off, and restore six File Explorer preferences. It checks the result again before accepting the update.
+
+**Download Windows 11** can now create an ISO from Microsoft’s x64 setup package. Choose a language and save location. Builder checks the downloaded package and the finished ISO, then opens it automatically.
+
+**Check this ISO for updates** matches the selected edition and shows the build Builder can verify. COMPACT + DEF has a separate reviewed update. Changing edition clears the previous selection. Builder checks the package identities again before applying them. If an optional update fails the checks and Builder can safely return to the original version, the result explains what was skipped.
+
+**Building and saving** now overlap independent preparation, reduce unnecessary image recompression and prefer fast local storage with enough free space. The review explains temporary storage. The progress screen shows estimated overall progress, the numbered stage and its own percentage. A completed export can no longer display 100% overall while other stages remain.
+
+**Save ISO** skips extra compression for a 16 GB USB, so large ISOs can finish saving. Choose **USB + ISO** to optimise for a specific drive and keep a copy. Both USB modes check the actual capacity, boot layout and spare space before writing.
+
+The full plain COMPACT upgrade from 25H2 to 26H2 took **26 minutes 29 seconds** on the local SATA drive, including verification and reopening the ISO as build 26300.9725. A separate COMPACT + DEF upgrade took 18 minutes 57 seconds. The fastest plain COMPACT run kept 25H2 and took 9 minutes 58 seconds on an NVMe SSD. These timings exclude USB writing. See [measured timings](TechLoungeOS/PERFORMANCE.md) and [test results](TechLoungeOS/TEST-RESULTS.md).
+
+## 0.2.2 | Local desktop build, 13 December 2026
+
+When Microsoft declines a Windows download, Builder offers the official page, an existing ISO or a direct Microsoft link. The save window suggests an unused name. Interrupted downloads release their temporary copy, and the progress display stays below 100% during validation.
+
+Saving an ISO remembers the verified file. If USB creation fails afterwards, **Retry USB from saved ISO** keeps the completed customisation. Select and confirm the drive again. If no suitable USB is available during a custom build, **Save ISO instead** preserves your choices.
+
+The overall progress estimate gives more weight to Windows servicing and saving. Image closing, compression and integrity checks show their current operation. Builder can reuse existing WIM compression for small capacity overruns and overlap independent tasks on suitable PCs. It now cleans up empty read-only directories inherited from installation media.
+
+The [test record](TechLoungeOS/TEST-RESULTS.md) separates the completed 25H2 ISO, measured preparation times and remaining download and boot checks.
+
+## 0.2.1 | Local desktop build, 13 December 2026
+
+Builder now releases temporary setup files after successful, cancelled and failed jobs. It saves diagnostic logs separately and keeps files needed for recovery. Only the current job can be cleaned automatically. During a build, Builder releases the extra Windows image after export, avoids duplicate copies of its downloaded update packages and moves its own Office data into setup.
+
+The Windows update check flags unverified upgrades for recognised custom images early. If a later check detects a conflict, **Review without update** keeps your other choices. The original ISO remains intact. Solid image export uses a faster path on suitable machines and installer preparation can overlap setup copying and export.
+
+The large percentage shows estimated overall progress. Each numbered stage has its own smaller percentage. Choose **Activity** for the full list. Overall completion requires a successful job. Creating a new ISO starts after review and Windows approval. Replacing an ISO and erasing a USB still require confirmation.
+
+The Windows 11 download flow uses Microsoft's current catalogue and explains connection and provider errors. See the [timing and storage measurements](docs/Builder-0.2.1-performance.md) and [validation limits](TechLoungeOS/TEST-RESULTS.md).
+
+## 0.2.0 | Local desktop build, 13 December 2026
+
+The redesigned five-step Builder now sends real Windows 11 x64 selections to the media engine. At Finish, choose a setup USB, a saved ISO or both. The original ISO stays intact. Builder displays the selected disk and any replacement output for confirmation, reports progress and protects critical writes from interruption.
+
+Custom builds include the redesigned native WinPE setup screen, animated disc and drive, and matching account form. To reuse a finished ISO quickly, choose it for USB. That path preserves its boot screen and Windows image and adds a separate TechLoungeTweaks installer.
+
+This build is installed locally. The desktop updater accepts queued local packages. File preparation and ISO export passed readback. Full elevated customisation and booting the new environment still need validation. See [test results](TechLoungeOS/TEST-RESULTS.md) and [desktop instructions](TechLoungeOS/Studio/README.md).
+
 ## 0.1.46 - faster preparation without dropping checks
 
 The showcase was revised separately: 93 seconds rendered natively at 4K/60 fps, with higher-resolution interface captures, native WinPE rendering and Windows-style desktop icons, product identity on frame zero, one consistent product frame, measured cursor targets, an OBS Studio search-and-add example, all fifteen wallpaper variants, gaming/network/NVIDIA/boot feature animation, and native USB and WinPE controls. The labelled desktop visualisation now shows all ten selected apps plus TechLoungeTweaks; the walkthrough opens Tweaks, expands System and selects Resources to show its existing Activate Windows option without running it. Music and 38 synchronised cues cover the complete film, which closes on the icon and product name. This media revision does not change the released app package, update manifest or existing USB media.
@@ -593,3 +681,51 @@ The candidate also removes the rejected zero LogonCount and unused username from
 # Pending USB preparation performance correction
 
 USB-only builds use the selected drive's capacity when deciding whether to recompress Windows. Larger drives can retain the already accepted image compression; saved ISOs retain the conservative16GB target. No payload or preservation/file-integrity check is removed. A verified completed-media checkpoint can reopen the current26H2 build without repeating servicing. This does not certify a new physical USB write or installation.
+
+Large installer checksums use buffered sequential reads during payload preparation.
+
+## Unreleased · 12 December 2026
+
+- Windows image updates appear after selecting an edition. Check the source and available build dates, add an eligible update to the build, or undo it. Start over asks first and keeps the imported ISO.
+- Preview the selected image’s original background on supported media or choose a local picture. Builder help is available from the question mark.
+- Builder checks for a verified app update before media work. A blocking progress panel explains automatic restart. Existing recovery and prepared USB resume take priority.
+- Media preparation shares a bounded file scan, reduces repeated metadata reads and keeps complete file verification. Preparation checks the installation file set before proceeding to USB erasure. See PERFORMANCE.md for controlled timings.
+- The separate visual concept and sample PC upgrade scenarios remain preview work. No new release has been published.
+
+### 12 December 2026 · First-use review, unreleased
+
+- “Choose ISO to customise…” and “Choose ISO for USB…” open different Windows file dialogs. Cancelling or failing to import a replacement keeps the previous valid selection.
+- The separate concept preview now offers a real local picker alongside clearly labelled samples. Its live launcher reads the selected edition, checks available releases on request and can display a supported original wallpaper. Its editing, USB and upgrade walkthroughs remain simulations.
+
+### 12 December 2026 · Build progress and returning users, unreleased
+
+- Reopen your most recent local ISO to customise it or use it for USB. Builder checks the file before reuse and offers recovery if the original has changed or moved.
+- Use the mouse side buttons to revisit setup pages. Going forward from Finish never starts a build. The editable USB name now defaults to `WINDOWS 11`.
+- Track elapsed time throughout a build. Time remaining appears only when Builder can estimate the entire remaining job. The concept keeps the stacked Windows animation and uses Builder’s violet palette.
+
+### 12 December 2026 · ISO downloads and PC updates, unreleased
+
+- The download window shows a disc forming from individual violet blocks. Blocks fall and swirl 15% more slowly and keep moving during pauses. The disc follows downloaded bytes and shines once when the ISO is saved. Reduced motion keeps the progress indicator visible.
+- Save ISO and combined USB builds show the destination and default to `WINDOWS 11.ISO`. Use **Show in folder** after export to select the saved file in Explorer.
+- Upgrade this PC checks which updates Windows offers this machine and asks before installation. The flow respects Windows eligibility and leaves restarts to the user.
+- The Builder icon has dedicated small sizes for Windows. The starter list and searches share 22 packaged app icons.
+- The concept preview uses more of the available width on wide displays. The build checklist sits beside the animation.
+
+### 12 December 2026 · Update recovery and the local preview, unreleased
+
+- Upgrade this PC shows the Windows update offered to your PC separately from the newest published build. You can review other updates one at a time or check for a compatible standalone Windows 11 cumulative update if the normal route fails.
+- Builder shows the stage, elapsed time and longer waits. It asks before installation, warns when closing is unsafe and leaves restarts to you.
+- Launching Builder again restores its existing window. The live preview keeps the update review attached to Builder. File pickers return to the existing window, recent ISOs show the folder, and Forget asks for confirmation.
+- Rechecks complete their animation even when the response is fast. Switching presets uses the same inward motion across the available choices. Live app search looks up package icons and offers a larger Clear search button.
+- Custom media includes a verified TechLoungeTweaks release and can refresh it at first sign-in. Create USB from ISO keeps the image unchanged and adds the standalone installer to the USB for manual use after setup.
+- The guided tour remains a separate demonstration. Windows installation and physical media validation are still pending.
+
+### 13 December 2026 · Windows update review, unreleased
+
+- Builder explains when Windows Update is taking longer than usual and stops waiting for the scan after 90 seconds. A missing catalogue result gets one more lookup.
+- Standalone updates show progress for the current package. You can cancel before installation starts. Builder waits for temporary files to be removed and warns you if cleanup fails.
+- Builder checks for changes to the packages you reviewed before downloading them. During installation it shows progress when Windows reports it and explains when to keep Builder open.
+
+### 13 December 2026 · Local setup only
+
+An optional Windows task can keep the installed stable Builder up to date while it is closed. Checks run after sign-in and hourly. The task leaves running builds alone and retries later. The public release and the preview are unchanged.

@@ -1,3 +1,13 @@
+# Builder 0.2.4 walkthrough
+
+[Watch the video](https://github.com/RaheemC4/TechLoungeOS-Builder/releases/download/v0.2.4/preview.mp4) · [Release and checksums](https://github.com/RaheemC4/TechLoungeOS-Builder/releases/tag/v0.2.4)
+
+The silent walkthrough runs for just under a minute at 1920 × 1080 and 24 frames per second. It combines captures of Builder 0.2.4 with prepared demonstrations of installer progress, boot setup and the first sign-in window. The final desktop and app list came from the fresh four-core VM after its last restart. The video is edited for clarity. See the [measured timings](../TechLoungeOS/PERFORMANCE.md) and [installation checks](../TechLoungeOS/TEST-RESULTS.md) for the full test.
+
+The design uses TechLoungeOS artwork and Sora and Manrope typefaces. No music or narration is included.
+
+## Archived classic walkthrough, v0.1.46.0
+
 # Video credits and evidence
 
 The 93-second showcase is 3840 × 2160 at 60 fps, rendered directly at 4K with CRF 10 rather than enlarged from the earlier 1080p export. One persistent product frame keeps native pages, search results and USB windows aligned. The approved icon and product name identify the app on the first frame. The result shows all ten selected apps plus TechLoungeTweaks on a labelled desktop visualisation. A double-click opens the actual Tweaks Home interface, System expands using captured native animation frames, Resources is selected, and its existing Activate Windows option is hovered without running it. Tweaks closes back to the desktop before the icon-and-name ending.

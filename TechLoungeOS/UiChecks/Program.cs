@@ -14,6 +14,13 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if(args is ["--source-wallpaper",var sourcePath,var sourceIndex,var expectedHash])
+        {
+            var bytes=SourceWallpaper.Read(sourcePath,int.Parse(sourceIndex)).GetAwaiter().GetResult();
+            var actual=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+            if(!actual.Equals(expectedHash,StringComparison.OrdinalIgnoreCase))throw new IOException("Unexpected wallpaper: "+actual);
+            Console.WriteLine("Verified source wallpaper "+actual);return;
+        }
         if(args is ["--integrated-video-frames",var integratedFolder,var integratedCatalogue,var integratedImport,var searchSnapshot])
         {
             var integratedApp=new App(false);integratedApp.InitializeComponent();ReleaseVideoFrames.Run(integratedFolder,integratedCatalogue,integratedImport,true,searchSnapshot);integratedApp.Shutdown();return;
@@ -82,9 +89,47 @@ internal static class Program
             var copyApp = new App(false); copyApp.InitializeComponent();
             CopyChecks.Run(new MainWindow(false)); return;
         }
+        if(args is ["--picker-cancel-checks"])
+        {
+            var pickerApp=new App(false);pickerApp.InitializeComponent();
+            var pickerWindow=new MainWindow(false){ShowActivated=false,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000};
+            try
+            {
+                pickerWindow.Show();
+                foreach(var id in new[]{"IsoBrowse","ExistingIsoUsbButton","IsoBrowse"})
+                {
+                    ((Button)pickerWindow.FindName(id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if(((ComboBox)pickerWindow.FindName("Editions")).SelectedItem!=null)throw new IOException("Unexpected ISO selection.");
+                    Console.WriteLine("Cancelled "+id);
+                }
+            }
+            finally{pickerWindow.Close();pickerApp.Shutdown();}
+            return;
+        }
+        if(args is ["--pc-window-checks",var reviewFolder])
+        {
+            var reviewApp=new App(false);reviewApp.InitializeComponent();
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+            PcUpgradeChecks.Run(reviewFolder);reviewApp.Shutdown();return;
+        }
+        if(args is ["--pc-review-readonly"])
+        {
+            PcUpgradeChecks.DeclineLiveOffers().GetAwaiter().GetResult();return;
+        }
+        if(args is ["--pc-offer-metadata"] or ["--pc-package-readback"])
+        {
+            PcUpgradeChecks.ReadCatalog(args[0]=="--pc-package-readback").GetAwaiter().GetResult();return;
+        }
+        if(args is ["--recent-iso-checks"])
+        {
+            var recentApp=new App(false);recentApp.InitializeComponent();
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+            RecentIsoChecks.Run();recentApp.Shutdown();return;
+        }
         if(args is ["--windows-image-update-ui-checks"])
         {
             var updateApp=new App(false);updateApp.InitializeComponent();
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
             WindowsImageUpdateUiChecks.Run();CopyChecks.Run(new MainWindow(false));return;
         }
         if (args is ["--live-acceptance", var liveConfig]) { LiveAcceptance.Run(liveConfig).GetAwaiter().GetResult(); return; }
@@ -242,9 +287,8 @@ internal static class Program
         showResults.Invoke(window,[new CatalogApp[]{new("Firefox","Mozilla.Firefox","fixture/no-artwork"),new("Steam","Valve.Steam","fixture/no-artwork")}]);
         Layout(new Size(1160,860));
         Console.WriteLine("Search results remain visible with nine selections; the result count excludes blocked channels and duplicates.");
-        var updateButton=(Button)window.FindName("CheckUpdatesButton");
-        if(System.Windows.Automation.AutomationProperties.GetName(updateButton)!="Check for updates" || !System.Windows.Automation.AutomationProperties.GetHelpText(updateButton).Contains("not Windows image updates"))
-            throw new Exception("Update action must retain its requested name and distinguish app updates from Windows image servicing.");
+        if(window.FindName("CheckUpdatesButton")!=null || window.FindName("BuilderHelp") is not Button)
+            throw new Exception("Builder help must replace manual update controls.");
         var readyPath=Path.Combine(folder,"ready-for-usb.iso");
         File.WriteAllText(readyPath,"Inert path-selection fixture. Never mounted or written to USB.");
         var usbSource=typeof(MainWindow).GetMethod("UsbSource",BindingFlags.Instance|BindingFlags.NonPublic)!;

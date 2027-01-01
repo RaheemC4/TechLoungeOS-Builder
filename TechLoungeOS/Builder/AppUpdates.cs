@@ -16,7 +16,14 @@ public sealed class AppUpdates
         this.client=client??new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromMinutes(3)};
         if(!this.client.DefaultRequestHeaders.UserAgent.Any())this.client.DefaultRequestHeaders.UserAgent.ParseAdd("TechLoungeOS-Builder/0.1");
     }
-    public async Task<ReadyUpdate?> Check(Version current,CancellationToken ct)
+    public async Task<ReadyUpdate?> Check(Version current,CancellationToken ct,Action<string>? stage=null)
+    {
+        string? folder=null;
+        try{return await Download(current,ct,stage,_=>folder=ProtectedStage());}
+        catch(Exception error){if(folder!=null)DiscardFailedStage(folder,error);throw;}
+    }
+    // The caller owns its staging directory, including cleanup on cancellation or failure.
+    internal async Task<ReadyUpdate?> Download(Version current,CancellationToken ct,Action<string>? stage,Func<UpdateManifest,string> createStage)
     {
         var feed=new Uri("https://api.github.com/repos/"+UpdateTrust.Repository+"/releases/latest");
         using var response=await client.GetAsync(feed,HttpCompletionOption.ResponseHeadersRead,ct);
@@ -33,22 +40,22 @@ public sealed class AppUpdates
         // A signed current/older release is harmless; verify authenticity before comparing versions.
         var signed=UpdatePackage.VerifyEnvelope(envelope,UpdateTrust.PublicKeySpki,new Version(0,0,0,0),Environment.OSVersion.Version.Build,DateTimeOffset.UtcNow);
         if(Version.Parse(signed.Version)<=current)return null;
-        var folder=ProtectedStage();
-        try
+        stage?.Invoke($"Downloading Builder {signed.Version}…");
+        var folder=createStage(signed);
+        await File.WriteAllBytesAsync(Path.Combine(folder,"builder-update.json"),envelope,ct);
+        using var package=await Get(new(signed.PackageUrl),ct);
+        if(package.Content.Headers.ContentLength is long length && length!=signed.PackageBytes)throw new IOException("Update download size does not match its signature.");
+        using(var input=await package.Content.ReadAsStreamAsync(ct))using(var output=new FileStream(Path.Combine(folder,"package.zip"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
         {
-            await File.WriteAllBytesAsync(Path.Combine(folder,"builder-update.json"),envelope,ct);
-            using var package=await Get(new(signed.PackageUrl),ct);
-            if(package.Content.Headers.ContentLength is long length && length!=signed.PackageBytes)throw new IOException("Update download size does not match its signature.");
-            using(var input=await package.Content.ReadAsStreamAsync(ct))using(var output=new FileStream(Path.Combine(folder,"package.zip"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
-            {
-                var buffer=new byte[81920];long total=0;int count;
-                while((count=await input.ReadAsync(buffer,ct))>0){total+=count;if(total>signed.PackageBytes)throw new IOException("Update download exceeds its signed size.");await output.WriteAsync(buffer.AsMemory(0,count),ct);}
-                output.Flush(true);if(total!=signed.PackageBytes)throw new IOException("Update download was incomplete.");
-            }
-            UpdatePackage.Extract(Path.Combine(folder,"package.zip"),Path.Combine(folder,"verified"),signed);
-            return new(signed,folder);
+            var buffer=new byte[81920];long total=0;int count;
+            while((count=await input.ReadAsync(buffer,ct))>0){total+=count;if(total>signed.PackageBytes)throw new IOException("Update download exceeds its signed size.");await output.WriteAsync(buffer.AsMemory(0,count),ct);}
+            output.Flush(true);if(total!=signed.PackageBytes)throw new IOException("Update download was incomplete.");
         }
-        catch(Exception error){DiscardFailedStage(folder,error);throw;}
+        ct.ThrowIfCancellationRequested();
+        stage?.Invoke("Verifying the downloaded files…");
+        UpdatePackage.Extract(Path.Combine(folder,"package.zip"),Path.Combine(folder,"verified"),signed);
+        ct.ThrowIfCancellationRequested();
+        return new(signed,folder);
     }
     public static ReadyUpdate StageLocal(string envelopeFile,string packageFile,Version current)
     {

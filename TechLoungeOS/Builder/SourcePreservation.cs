@@ -20,7 +20,7 @@ public static class SourcePreservation
         {
             if (brands.Any(b => name.Replace("_", " ").Contains(b, StringComparison.OrdinalIgnoreCase)))
                 evidence.Add("Custom-image branding in metadata/name: " + name);
-            else if(Regex.IsMatch(name,@"\bSUPERLITE(?:SE)?\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
+            else if(Regex.IsMatch(name,@"\b(?:SUPERLITE(?:SE)?|COMPACT|WITHOUT DEFENDER)\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
                 evidence.Add("Custom edition naming in image metadata: "+name);
         }
         if (mount != null && Directory.Exists(Path.Combine(mount, "Ghost Toolbox")))
@@ -202,19 +202,37 @@ public static class SourcePreservation
 
     private static void RequireHiveFile(string source) => RequireImageFile(source, 4096, 268435456);
 
-    public static void RequireImageFile(string source, long minimum, long maximum)
+    public static void RequireImageFile(string source, long minimum, long maximum, Action? onMaterialised=null)
     {
-        // Fresh DISM mounts expose WIM-backed files before they are hydrated. Never follow name-surrogate links.
-        if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
-        {
-            using var file = CreateFileW(NativePath(source), 0, 7, 0, 3, 0x00200000, 0);
-            if (file.IsInvalid || !GetFileInformationByHandleEx(file, 9, out var tag, 8) || !IsSupportedHiveTag(tag.Tag))
-                throw new IOException("Source image file uses an unsupported reparse point. Only native WIM-backed files are accepted.");
-        }
+        // Reading another hard link can materialise a WIM file between this
+        // lookup and opening it. Use the handle for both the attributes and tag.
+        var attributes=File.GetAttributes(source);
+        if ((attributes & FileAttributes.Directory)!=0)throw new IOException("Expected a Windows image file: "+source);
+        if ((attributes & FileAttributes.ReparsePoint)!=0 && !HasWimBacking(source))
+            onMaterialised?.Invoke();
         var info = new FileInfo(source);
         if (info.Length < minimum || info.Length > maximum)
             throw new IOException("Source image file exceeds the supported size limits.");
     }
+
+    internal static bool HasWimBacking(string source)
+    {
+        const uint openReparsePoint=0x00200000;
+        using var file=CreateFileW(NativePath(source),0,7,0,3,openReparsePoint,0);
+        if(file.IsInvalid || !GetFileInformationByHandleEx(file,9,out var tag,8))
+        {
+            var error=new Win32Exception(Marshal.GetLastWin32Error());
+            throw new IOException($"Could not check Windows image file {source}. {error.Message}",error);
+        }
+        var attributes=(FileAttributes)tag.Attributes;
+        if(!IsSupportedImageFile(attributes,tag.Tag))
+            throw new IOException($"Unsupported Windows image file {source} (attributes 0x{tag.Attributes:X8}, tag 0x{tag.Tag:X8}).");
+        return (attributes & FileAttributes.ReparsePoint)!=0;
+    }
+
+    internal static bool IsSupportedImageFile(FileAttributes attributes,uint tag) =>
+        (attributes & (FileAttributes.Directory|FileAttributes.Device))==0 &&
+        ((attributes & FileAttributes.ReparsePoint)!=0 ? IsSupportedHiveTag(tag) : tag==0);
 
     internal static bool IsSupportedHiveTag(uint tag) => tag == 0x80000008; // IO_REPARSE_TAG_WIM
     internal static string NativePath(string path)

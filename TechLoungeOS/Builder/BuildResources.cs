@@ -19,11 +19,15 @@ internal static class BuildResources
         return (CompressionThreads(Environment.ProcessorCount,available),available);
     }
     internal static int DownloadConcurrency(ulong availableBytes)=>availableBytes<(2UL<<30)?1:2;
+    internal static bool OverlapPreparation(int processors,ulong availableBytes)=>processors>=4 && availableBytes>=(4UL<<30);
+    // A small page file or another application's allocations can exhaust
+    // commit even when Task Manager still shows several GiB of free RAM.
+    internal static ulong MemoryBudget(ulong physical,ulong commit)=>Math.Min(physical,commit);
     internal static ulong AvailableMemory()
     {
         var memory=new MemoryStatus{Length=(uint)Marshal.SizeOf<MemoryStatus>()};
         if(!GlobalMemoryStatusEx(ref memory))throw new Win32Exception(Marshal.GetLastWin32Error(),"Windows could not report available memory for build preparation.");
-        return memory.AvailablePhysical;
+        return MemoryBudget(memory.AvailablePhysical,memory.AvailablePageFile);
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct MemoryStatus
